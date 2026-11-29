@@ -40,7 +40,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div id="drop" class="card">動画・音声ファイルをここにドロップ、または
 <input type="file" id="file" accept="video/*,audio/*"></div>
 <div class="card"><video id="v" controls playsinline></video></div>
-<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><button id="rreg" disabled style="margin-top:6px">この基音を声域に登録</button><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
+<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px;white-space:pre-line">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><button id="rreg" disabled style="margin-top:6px">この基音を声域に登録</button><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
 <div class="card stage">
 <canvas id="sp" width="1100" height="320"></canvas>
 <canvas id="ov" width="1100" height="320"></canvas>
@@ -222,8 +222,8 @@ function detectS(lo,hi){
  return f0;
 }
 // 基音の保持区間(幅・途切れ許容つき)
-function mk(m,now){return{t0:now,t1:now,c0:scrollX,c1:scrollX,lm:m,sum:m,n:1,pts:[],sel:false};}
-function ext(q,m,now){q.t1=now;q.c1=scrollX;q.lm=m;q.sum+=m;q.n++;}
+function mk(m,now){return{t0:now,t1:now,c0:scrollX,c1:scrollX,lm:m,sum:m,n:1,mn:m,mx:m,pts:[],sel:false};}
+function ext(q,m,now){q.t1=now;q.c1=scrollX;q.lm=m;q.sum+=m;q.n++;if(m<q.mn)q.mn=m;if(m>q.mx)q.mx=m;}
 // 幅の外に外れた検出は「途切れ」として扱い、許容時間内に幅の中へ戻れば同じ区間を続ける
 function track(m,now){
  const tol=+$('htol').value||2,gv=+$('hgap').value,g=isNaN(gv)?0.3:gv;
@@ -250,8 +250,8 @@ ov.addEventListener('click',e=>{
  for(const s of all){const d=col<s.c0?s.c0-col:col>s.c1?col-s.c1:0;if(d<=pad&&d<bd){bd=d;hit=s;}}
  if(!hit){paintSel(null);$('rreg').disabled=true;$('hold').textContent='その位置に基音は検出されていません';return;}
  paintSel(hit);
- const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);
- $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm);analyze(hit);
+ const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);const fl=440*Math.pow(2,(hit.mn-69)/12),fh=440*Math.pow(2,(hit.mx-69)/12);
+ $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm)+'\n最低 '+fl.toFixed(1)+' Hz  '+noteLong(fl)+'\n最高 '+fh.toFixed(1)+' Hz  '+noteLong(fh);analyze(hit);
 });
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
