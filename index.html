@@ -25,7 +25,7 @@ input[type=number],input[type=text],select{background:var(--bg);color:var(--fg);
 input[type=number]{width:80px}
 input[type=text]{width:140px}
 small{opacity:.7}
-#tabs{display:flex;gap:4px;margin-bottom:8px}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
 #tabs button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:3px 12px}
 #tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 details summary{cursor:pointer;font-weight:600}
@@ -54,12 +54,21 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <button id="png">PNG保存</button><button id="midi">MIDI保存</button><button id="bake">動画に焼き込み書き出し</button>
 <span id="msg" style="color:#e5484d;font-size:13px;flex-basis:100%"></span>
 </div>
-<div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small></div>
+<div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><i id="lrg" style="position:absolute;top:12px;height:80px;display:none;background:rgba(110,160,255,.3);pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small><div style="margin-top:4px"><button id="la">A地点</button> <button id="lb">B地点</button> <button id="lc">ループ解除</button> <small id="lt">ループなし</small></div></div>
 <div class="card">
-<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
+<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
 <div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜20kHz）。MIDI保存で書き出せます</small></div>
 <div id="p_fm" class="pane" style="display:none"><canvas id="fs" width="1100" height="120" style="height:120px"></canvas><div id="ft" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin-top:4px;opacity:.35">F1     ― Hz   F2     ― Hz   F3     ― Hz
 F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数軸、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
+<div id="p_tg" class="pane" style="display:none">
+<div class="set"><label>目標音<select id="tgn"></select></label><label>保持(秒)<input type="number" id="tgs" value="5" min="1" max="30"></label><label>許容(セント)<input type="number" id="tgtol" value="30" min="5" max="100"></label>
+<button id="tgb">開始</button><button id="tgr">ランダム出題</button><button id="tgo">基準音を鳴らす</button></div>
+<div id="tgd" style="font:600 18px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin:8px 0">目標 ―</div>
+<div style="height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);overflow:hidden"><i id="tgp" style="display:block;height:100%;width:0;background:var(--ac)"></i></div>
+<small id="tgm">マイクで声を出して、目標音を許容範囲内で保ち続けてください（基準音を使うときはイヤホン推奨）</small></div>
+<div id="p_vw" class="pane" style="display:none"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><canvas id="vc" width="480" height="260" style="width:480px;height:260px;max-width:100%"></canvas>
+<div><div id="vwc" style="font-size:72px;line-height:1;font-weight:700">―</div><label>声のタイプ<select id="vsx"><option value="1">男声</option><option value="1.17">女声</option><option value="1.3">子ども</option></select></label>
+<div><small>F1・F2から推定した、最も近い日本語の母音（目安）。基音が高いと外れやすいです</small></div></div></div></div>
 <div id="p_lv" class="pane" style="display:none"><button id="rclr" style="float:right">声域をリセット</button><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
 <div id="p_hs" class="pane" style="display:none"><button id="hsave">今回を保存</button> <button id="hcsv">CSV保存</button> <button id="hclr">履歴を消去</button><canvas id="hc" width="1100" height="100" style="height:100px;margin-top:8px"></canvas><small>青=声域 / 黄=スコア（直近30回）</small><div id="hl" style="font-size:13px;overflow:auto;max-height:180px"></div></div>
 <div id="p_rc" class="pane" style="display:none"><label style="display:inline-flex"><input type="checkbox" id="recon" checked>マイク使用中は録音する</label>　
@@ -83,7 +92,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数�
 <label>選び方<select id="pmode"><option value="spl">音圧高い方優先</option><option value="hi">高い方優先</option><option value="lo">低い方優先</option></select></label>
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
 <label>途切れ許容(秒)<input type="number" id="hgap" value="0.3" min="0" step="0.1"></label></div>
-</details>
+<div style="margin-top:12px"><button id="sreset">設定を初期値に戻す</button></div></details>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -246,9 +255,9 @@ ov.addEventListener('click',e=>{
 });
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
- if(!f){lastF=0;$('pnow').style.opacity=.35;return;}
+ if(!f){lastF=0;$('pnow').style.opacity=.35;tgt(null);return;}
  const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);
- const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';plog.push([tn(),m]);
+ const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';plog.push([tn(),m]);tgt(m);
  const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f);}
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
@@ -306,7 +315,7 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
 document.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
 v.addEventListener('play',()=>{setup();if(ac.state==='suspended')ac.resume();});
-v.addEventListener('seeked',clear);
+v.addEventListener('seeked',()=>{if(lj)lj=false;else clear();});
 $('src').addEventListener('change',applySrc);
 $('preset').addEventListener('click',()=>{pmin=1e9;pmax=0;lastF=0;$('prange').textContent='';});
 // 録音(聞き逃し回避)
@@ -393,7 +402,7 @@ function drawFm(){
  const mean=sm.reduce((a,b)=>a+b)/sm.length,F=[];
  for(let i=Math.ceil(200/bh);i<Math.min(K-1,8000/bh)&&F.length<6;i++){let ok=sm[i]>sm[i-1]&&sm[i]>=sm[i+1];for(let j=Math.max(0,i-w);ok&&j<=Math.min(K,i+w);j++)if(sm[j]>sm[i])ok=false;if(ok&&sm[i]>mean+2){F.push(i*bh);i+=w;}}
  fx.fillStyle=CY;F.forEach((f,j)=>{fx.fillRect(X(f)-1,0,2,120);fx.fillText('F'+(j+1),X(f)+4,12);});
- const T_=performance.now();if(F.length){fF=F;$('ft').style.opacity=1;}else $('ft').style.opacity=.35;
+ vow(F);const T_=performance.now();if(F.length){fF=F;$('ft').style.opacity=1;}else $('ft').style.opacity=.35;
  if(T_-ftx>200){ftx=T_;$('ft').textContent=[[0,1,2],[3,4,5]].map(r=>r.map(j=>'F'+(j+1)+' '+(fF[j]?String(Math.round(fF[j])).padStart(5):'    ―')+' Hz').join('   ')).join('\n');}
 }
 // 全体の先読み(OfflineAudioContextでデコード→自前FFT)
@@ -452,7 +461,7 @@ $('midi').addEventListener('click',()=>{
 });
 // PNG保存
 $('png').addEventListener('click',()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(sp,0,0);x.drawImage(ov,0,0);c.toBlob(b=>dl(b,'spectrogram.png'));});
-document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_lv','p_hs','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_tg','p_vw','p_lv','p_hs','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
 
 // ===== 音量 =====
 let lvl=[],ltx=0;const lx=$('lv').getContext('2d'),mf=m=>440*Math.pow(2,(m-69)/12);
@@ -468,9 +477,14 @@ function drawLv(){
 }
 // ===== 声域 =====
 let rl=[];
-function rangeInfo(){if(!rl.length)return null;const ms=rl.map(x=>x.m);return{lo:Math.round(Math.min(...ms)),hi:Math.round(Math.max(...ms)),hold:Math.max(...rl.map(x=>x.hold))};}
-function drawRg(){const r=rangeInfo();$('rg').textContent=r?'声域 '+noteName(mf(r.lo))+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+noteName(mf(r.hi))+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+(r.hi-r.lo)+'半音 = '+((r.hi-r.lo)/12).toFixed(1)+'オクターブ\n登録 '+rl.length+'件: '+rl.map(x=>x.m).sort((a,b)=>a-b).map(m=>noteName(mf(m))).join(' '):'声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';}
-$('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;selSeg.reg=true;rl.push({m:selSeg.sum/selSeg.n,hold:T});$('rreg').disabled=true;drawRg();});
+function nc(m){const r=Math.round(m),c=Math.round((m-r)*100);return noteName(mf(r))+(c?(c>0?'+':'')+c+'¢':'');}
+function rangeInfo(){if(!rl.length)return null;return{lo:Math.min(...rl.map(x=>x.lo)),hi:Math.max(...rl.map(x=>x.hi)),hold:Math.max(...rl.map(x=>x.hold))};}
+function drawRg(){const r=rangeInfo();if(!r){$('rg').textContent='声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';return;}
+ const w=r.hi-r.lo;$('rg').textContent='声域 '+nc(r.lo)+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+nc(r.hi)+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+w.toFixed(1)+'半音（'+Math.round(w*100)+'¢）= '+(w/12).toFixed(2)+'オクターブ\n登録 '+rl.length+'件: '+rl.slice().sort((a,b)=>a.lo-b.lo).map(x=>nc(x.lo)+(x.hi-x.lo>.05?'〜'+nc(x.hi):'')).join(' / ');}
+$('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;
+ const ms=selSeg.pts.map(q=>q.m).sort((a,b)=>a-b);let lo,hi;
+ if(ms.length>=8){lo=ms[Math.floor(ms.length*.05)];hi=ms[Math.ceil(ms.length*.95)-1];}else lo=hi=selSeg.sum/selSeg.n;
+ selSeg.reg=true;rl.push({lo,hi,hold:T});$('rreg').disabled=true;drawRg();});
 $('rclr').addEventListener('click',()=>{rl=[];segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.reg=false);if(selSeg)$('rreg').disabled=selSeg.t1-selSeg.t0<.3;drawRg();});
 setInterval(()=>{drawLv();drawRg();},300);
 // ===== 練習履歴 =====
@@ -482,15 +496,15 @@ function drawHs(){
  const L=a.slice(-30),bw=1100/Math.max(L.length,10),Y=m=>100-(m-36)/60*100;
  L.forEach((h,i)=>{c.fillStyle='#4a6fd8';c.fillRect(i*bw+bw*.2,Y(h.hi),bw*.6,Math.max(3,Y(h.lo)-Y(h.hi)));});
  c.strokeStyle=YE;c.lineWidth=2;c.beginPath();L.forEach((h,i)=>{const x=(i+.5)*bw,y=100-h.sc;i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();
- $('hl').innerHTML=a.length?'<table style="width:100%;border-collapse:collapse"><tr><th>日時</th><th>声域</th><th>スコア</th><th>最長保持</th><th>平均音量</th></tr>'+a.slice().reverse().map(h=>'<tr><td>'+h.d+'</td><td>'+noteName(mf(h.lo))+'〜'+noteName(mf(h.hi))+'</td><td>'+h.sc+'</td><td>'+h.hold+'秒</td><td>'+(h.db==null?'―':h.db+' dB')+'</td></tr>').join('')+'</table>':'履歴はまだありません。練習のあとに「今回を保存」を押してください';
+ $('hl').innerHTML=a.length?'<table style="width:100%;border-collapse:collapse"><tr><th>日時</th><th>声域</th><th>スコア</th><th>最長保持</th><th>平均音量</th></tr>'+a.slice().reverse().map(h=>'<tr><td>'+h.d+'</td><td>'+nc(h.lo)+'〜'+nc(h.hi)+'</td><td>'+h.sc+'</td><td>'+h.hold+'秒</td><td>'+(h.db==null?'―':h.db+' dB')+'</td></tr>').join('')+'</table>':'履歴はまだありません。練習のあとに「今回を保存」を押してください';
 }
 $('hsave').addEventListener('click',()=>{
  const r=rangeInfo();if(!r){$('msg').textContent='声域が未登録です（基音を選択して「声域に登録」を押してください）';return;}
  const d=lvl.filter(e=>e[1]>-60).map(e=>e[1]),a=hget();
- a.push({d:new Date().toISOString().slice(0,16).replace('T',' '),lo:r.lo,hi:r.hi,sc:best,hold:+r.hold.toFixed(1),db:d.length?+(d.reduce((x,y)=>x+y)/d.length).toFixed(1):null});
+ a.push({d:new Date().toISOString().slice(0,16).replace('T',' '),lo:+r.lo.toFixed(2),hi:+r.hi.toFixed(2),sc:best,hold:+r.hold.toFixed(1),db:d.length?+(d.reduce((x,y)=>x+y)/d.length).toFixed(1):null});
  hset(a.slice(-100));drawHs();
 });
-$('hcsv').addEventListener('click',()=>{const a=hget();dl(new Blob(['\ufeff日時,最低音,最高音,スコア,最長保持秒,平均dB\n'+a.map(h=>[h.d,noteName(mf(h.lo)),noteName(mf(h.hi)),h.sc,h.hold,h.db].join(',')).join('\n')],{type:'text/csv'}),'practice.csv');});
+$('hcsv').addEventListener('click',()=>{const a=hget();dl(new Blob(['\ufeff日時,最低音,最高音,スコア,最長保持秒,平均dB\n'+a.map(h=>[h.d,nc(h.lo),nc(h.hi),h.sc,h.hold,h.db].join(',')).join('\n')],{type:'text/csv'}),'practice.csv');});
 $('hclr').addEventListener('click',()=>{if(confirm('履歴を消去しますか？')){hset([]);drawHs();}});
 drawHs();
 // ===== 動画に基音ラインを焼き込み書き出し(実時間で再生しながら録画) =====
@@ -519,6 +533,59 @@ $('bake').addEventListener('click',async()=>{
   r.start(1000);draw();await v.play();
  }catch(e){bk=null;$('bake').textContent='動画に焼き込み書き出し';$('msg').textContent='書き出しできません: '+(e.message||e.name);}
 });
+
+// ===== A-Bループ =====
+let lj=false,la=null,lbT=null;
+function lab(){const on=la!=null&&lbT!=null;$('lt').textContent=on?'ループ '+la.toFixed(1)+'〜'+lbT.toFixed(1)+' 秒':(la!=null?'A '+la.toFixed(1)+' 秒（Bを設定してください）':'ループなし');if(!on)$('lrg').style.display='none';}
+$('la').addEventListener('click',()=>{la=v.currentTime;if(lbT!=null&&lbT<=la)lbT=null;lab();});
+$('lb').addEventListener('click',()=>{if(la==null){$('msg').textContent='先にA地点を設定してください';return;}if(v.currentTime>la+.2){lbT=v.currentTime;lab();}});
+$('lc').addEventListener('click',()=>{la=lbT=null;lab();});
+setInterval(()=>{if(la==null||lbT==null)return;
+ if(!v.paused&&v.currentTime>=lbT){lj=true;v.currentTime=la;}
+ const d=v.duration;if(d){const r=$('lrg');r.style.display='';r.style.left='calc(12px + (100% - 24px)*'+(la/d)+')';r.style.width='calc((100% - 24px)*'+((lbT-la)/d)+')';}},40);
+// ===== ターゲット音練習 =====
+const tsel=$('tgn');for(let m=36;m<=84;m++){const o=document.createElement('option');o.value=m;o.textContent=noteName(mf(m))+' ('+mf(m).toFixed(1)+'Hz)';tsel.appendChild(o);}tsel.value=69;
+let tg={on:false,acc:0,out:0,t:0,errs:[],ok:0,tries:0},osc=null;
+function tgStart(){tg.on=true;tg.acc=0;tg.out=0;tg.errs=[];tg.t=performance.now()/1000;tg.tries++;$('tgb').textContent='中止';$('tgm').textContent='声を出してください…';}
+function tgt(m){
+ if(!tg.on)return;const now=performance.now()/1000,dt=Math.min(.2,now-tg.t);tg.t=now;
+ const n=+tsel.value,need=+$('tgs').value||5,tol=+$('tgtol').value||30,d=m==null?0:(m-n)*100;
+ if(m!=null&&Math.abs(d)<=tol){tg.acc+=dt;tg.out=0;tg.errs.push(Math.abs(d));}else{tg.out+=dt;if(tg.out>.3){tg.acc=0;tg.errs=[];}}
+ $('tgd').textContent='目標 '+noteName(mf(n))+'　'+(m==null?'現在 ―':'現在 '+(d>=0?'+':'')+Math.round(d)+'¢ '+(Math.abs(d)<=tol?'OK':d>0?'高い':'低い'))+'　'+tg.acc.toFixed(1)+' / '+need+' 秒';
+ $('tgp').style.width=Math.min(100,tg.acc/need*100)+'%';
+ if(tg.acc>=need){tg.on=false;tg.ok++;$('tgb').textContent='開始';$('tgm').textContent='成功！ 平均誤差 '+(tg.errs.reduce((a,b)=>a+b,0)/tg.errs.length).toFixed(1)+'¢（成功 '+tg.ok+' / 挑戦 '+tg.tries+'）';}
+}
+$('tgb').addEventListener('click',()=>{if(tg.on){tg.on=false;$('tgb').textContent='開始';$('tgm').textContent='中止しました';}else tgStart();});
+$('tgr').addEventListener('click',()=>{const r=rangeInfo(),a=r?Math.round(r.lo):48,b=r?Math.round(r.hi):72;tsel.value=Math.max(36,Math.min(84,a+Math.floor(Math.random()*(b-a+1))));if(osc)osc.frequency.value=mf(+tsel.value);tgStart();});
+tsel.addEventListener('change',()=>{if(osc)osc.frequency.value=mf(+tsel.value);});
+$('tgo').addEventListener('click',()=>{
+ if(osc){osc.stop();osc=null;$('tgo').textContent='基準音を鳴らす';return;}
+ setup();ac.resume();osc=ac.createOscillator();const g=ac.createGain();g.gain.value=.15;osc.frequency.value=mf(+tsel.value);osc.connect(g);g.connect(ac.destination);osc.start();$('tgo').textContent='基準音を止める';
+});
+// ===== 母音判定 =====
+const VW=[['あ',800,1200],['い',300,2300],['う',350,1400],['え',500,1900],['お',500,900]],vx=$('vc').getContext('2d'),vtrail=[];let vtx=0;
+const vX=f=>20+(2600-f)/2000*440,vY=f=>15+(f-200)/800*230;
+function vow(F){
+ const now=performance.now();if(now-vtx<100)return;vtx=now;
+ const ok=F.length>=2&&lastF>0,k=+$('vsx').value;let bw=null,bd=1e9;
+ if(ok){for(const w of VW){const d=Math.hypot(Math.log(F[0]/(w[1]*k)),Math.log(F[1]/(w[2]*k))*.7);if(d<bd){bd=d;bw=w[0];}}
+  vtrail.push([F[0],F[1]]);if(vtrail.length>25)vtrail.shift();$('vwc').textContent=bw;$('vwc').style.opacity=bd<.45?1:.35;}
+ else if(vtrail.length)vtrail.shift();
+ vx.fillStyle='#000';vx.fillRect(0,0,480,260);vx.font='12px sans-serif';vx.fillStyle='#666';vx.fillText('F2 高 ←　→ 低',8,255);vx.fillText('F1 低↑',8,12);
+ vx.textAlign='center';vx.textBaseline='middle';
+ for(const w of VW){const x=vX(w[2]*k),y=vY(w[1]*k);vx.strokeStyle=w[0]===bw?YE:'#557';vx.lineWidth=2;vx.beginPath();vx.arc(x,y,18,0,7);vx.stroke();vx.fillStyle=w[0]===bw?YE:'#aaa';vx.font='18px sans-serif';vx.fillText(w[0],x,y);}
+ vtrail.forEach((p,i)=>{vx.fillStyle='rgba(127,227,255,'+(i+1)/vtrail.length+')';vx.beginPath();vx.arc(Math.max(4,Math.min(476,vX(p[1]))),Math.max(4,Math.min(256,vY(p[0]))),i===vtrail.length-1?6:3,0,7);vx.fill();});
+ vx.textAlign='start';vx.textBaseline='alphabetic';
+}
+vow([],0);
+// ===== 設定の保存 =====
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx'],SK='spec_set',DEF={};
+const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
+SID.forEach(id=>{DEF[id]=gv($(id));});
+function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
+try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});}catch(e){}
+SID.forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,ssave)));
+$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));if(an)applyFFT();clear();drawOv();});
 drawOv();
 </script>
 </body>
