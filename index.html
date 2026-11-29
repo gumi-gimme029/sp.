@@ -10,9 +10,9 @@
 :root[data-theme="dark"]{--bg:#17181a;--fg:#e8e8e6;--card:#222427;--line:#3a3d41;--ac:#6ea0ff}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,"Hiragino Sans","Yu Gothic",sans-serif}
-main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:12px}
+main{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 h1{font-size:18px;margin:0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
 #drop{border:2px dashed var(--line);text-align:center;padding:10px;border-radius:10px}
 #drop.over{border-color:var(--ac)}
 video{width:100%;max-height:42vh;background:#000;border-radius:8px;display:block}
@@ -31,6 +31,7 @@ small{opacity:.7}
 details summary{cursor:pointer;font-weight:600}
 details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 .bar{position:sticky;top:0;z-index:5}
+#hl td,#hl th{padding:2px 10px;border-bottom:1px solid var(--line);text-align:left}
 </style>
 </head>
 <body>
@@ -39,7 +40,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div id="drop" class="card">動画・音声ファイルをここにドロップ、または
 <input type="file" id="file" accept="video/*,audio/*"></div>
 <div class="card"><video id="v" controls playsinline></video></div>
-<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
+<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><button id="rreg" disabled style="margin-top:6px">この基音を声域に登録</button><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
 <div class="card stage">
 <canvas id="sp" width="1100" height="320"></canvas>
 <canvas id="ov" width="1100" height="320"></canvas>
@@ -50,15 +51,17 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <label>再生速度<select id="rate"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
 <label><input type="checkbox" id="lg">対数軸</label>
 <span style="flex:1"></span>
-<button id="png">PNG保存</button><button id="midi">MIDI保存</button>
+<button id="png">PNG保存</button><button id="midi">MIDI保存</button><button id="bake">動画に焼き込み書き出し</button>
 <span id="msg" style="color:#e5484d;font-size:13px;flex-basis:100%"></span>
 </div>
 <div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small></div>
 <div class="card">
-<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_rc">録音</button></div>
+<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
 <div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜20kHz）。MIDI保存で書き出せます</small></div>
 <div id="p_fm" class="pane" style="display:none"><canvas id="fs" width="1100" height="120" style="height:120px"></canvas><div id="ft" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin-top:4px;opacity:.35">F1     ― Hz   F2     ― Hz   F3     ― Hz
 F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数軸、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
+<div id="p_lv" class="pane" style="display:none"><button id="rclr" style="float:right">声域をリセット</button><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
+<div id="p_hs" class="pane" style="display:none"><button id="hsave">今回を保存</button> <button id="hcsv">CSV保存</button> <button id="hclr">履歴を消去</button><canvas id="hc" width="1100" height="100" style="height:100px;margin-top:8px"></canvas><small>青=声域 / 黄=スコア（直近30回）</small><div id="hl" style="font-size:13px;overflow:auto;max-height:180px"></div></div>
 <div id="p_rc" class="pane" style="display:none"><label style="display:inline-flex"><input type="checkbox" id="recon" checked>マイク使用中は録音する</label>　
 <span id="rst">未録音</span>　<button id="rplay">ここまでを聞く</button>　<a id="rdl" download style="display:none">録音を保存</a>
 <audio id="ra" controls style="width:100%;margin-top:6px"></audio>
@@ -144,7 +147,7 @@ function frame(){
  sctx.putImageData(img,W-sp_,0);
  scrollX+=sp_;
  if($('pitch').checked&&++fc%2===0)updatePitch(sp_,lo,hi);
- if(++fq%3===0)drawFm();
+ if(++fq%3===0)drawFm();lv();
 }
 let fc=0,pmin=1e9,pmax=0,lastF=0;
 // 基音検出(YIN法)
@@ -236,7 +239,7 @@ ov.addEventListener('click',e=>{
  const all=segs.concat(cur?[cur]:[],cand?[cand]:[]);
  let hit=null,bd=1e9;
  for(const s of all){const d=col<s.c0?s.c0-col:col>s.c1?col-s.c1:0;if(d<=pad&&d<bd){bd=d;hit=s;}}
- if(!hit){paintSel(null);$('hold').textContent='その位置に基音は検出されていません';return;}
+ if(!hit){paintSel(null);$('rreg').disabled=true;$('hold').textContent='その位置に基音は検出されていません';return;}
  paintSel(hit);
  const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);
  $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm);analyze(hit);
@@ -294,7 +297,7 @@ let url;
 function load(f){
  if(!f)return;
  if(url)URL.revokeObjectURL(url);
- url=URL.createObjectURL(f);v.src=url;clear();setup();plog=[];overview(f);
+ url=URL.createObjectURL(f);v.src=url;clear();setup();plog=[];lvl=[];overview(f);
  v.play().catch(()=>{});
 }
 $('file').addEventListener('change',e=>load(e.target.files[0]));
@@ -351,7 +354,7 @@ $('mic').addEventListener('click',async()=>{
   micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   micNode=ac.createMediaStreamSource(micStream);
   micNode.connect(mg);
-  recStart();plog=[];mt0=performance.now();
+  recStart();plog=[];lvl=[];mt0=performance.now();
   $('mic').textContent='マイク停止';
   $('src').value='mic';applySrc();clear();
  }catch(e){$('msg').textContent='マイクを開始できません: '+(e.name||'')+' '+(e.message||'')+'（この表示環境でマイクがブロックされている可能性があります）';}
@@ -366,7 +369,7 @@ const tn=()=>micNode&&$('src').value!=='video'?(performance.now()-mt0)/1000:v.cu
 function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 // ビブラート・安定度・スコア
 function analyze(s){
- const p=s.pts,T=s.t1-s.t0;
+ const p=s.pts,T=s.t1-s.t0;$('rreg').disabled=!!s.reg||T<.3;
  if(p.length<8||T<0.3){$('ex').textContent='区間が短くてビブラート・スコアは出せません';return;}
  const ms=p.map(q=>q.m),k=Math.max(2,Math.round(p.length/T*.15));
  const tr=ms.map((_,i)=>{let a=0,n=0;for(let j=Math.max(0,i-k);j<=Math.min(ms.length-1,i+k);j++){a+=ms[j];n++;}return a/n;});
@@ -449,7 +452,73 @@ $('midi').addEventListener('click',()=>{
 });
 // PNG保存
 $('png').addEventListener('click',()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(sp,0,0);x.drawImage(ov,0,0);c.toBlob(b=>dl(b,'spectrogram.png'));});
-document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_lv','p_hs','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
+
+// ===== 音量 =====
+let lvl=[],ltx=0;const lx=$('lv').getContext('2d'),mf=m=>440*Math.pow(2,(m-69)/12);
+function lv(){const n=performance.now();if(n-ltx<50)return;ltx=n;pa.getFloatTimeDomainData(tbuf);let e=0;for(let i=0;i<tbuf.length;i++)e+=tbuf[i]*tbuf[i];lvl.push([tn(),10*Math.log10(e/tbuf.length+1e-10)]);}
+v.addEventListener('seeked',()=>{lvl=lvl.filter(e=>e[0]<v.currentTime);});
+function drawLv(){
+ lx.fillStyle='#000';lx.fillRect(0,0,1100,120);lx.font='11px sans-serif';
+ [-60,-40,-20].forEach(d=>{const y=-d/70*120;lx.fillStyle='#222';lx.fillRect(0,y,1100,1);lx.fillStyle='#777';lx.fillText(d+' dB',3,y-2);});
+ if(!lvl.length)return;const t1=lvl[lvl.length-1][0],t0=t1-30;let pk=-99;
+ lx.strokeStyle=CY;lx.lineWidth=2;lx.beginPath();let first=true;
+ for(let i=lvl.length-1;i>=0&&lvl[i][0]>=t0;i--){const d=Math.max(-70,lvl[i][1]);pk=Math.max(pk,d);const x=(lvl[i][0]-t0)/30*1100,y=-d/70*120;first?lx.moveTo(x,y):lx.lineTo(x,y);first=false;}
+ lx.stroke();$('lvt').textContent='音量 現在 '+Math.max(-70,lvl[lvl.length-1][1]).toFixed(1)+' dB / 直近30秒の最大 '+pk.toFixed(1)+' dB（0 dBが最大）';
+}
+// ===== 声域 =====
+let rl=[];
+function rangeInfo(){if(!rl.length)return null;const ms=rl.map(x=>x.m);return{lo:Math.round(Math.min(...ms)),hi:Math.round(Math.max(...ms)),hold:Math.max(...rl.map(x=>x.hold))};}
+function drawRg(){const r=rangeInfo();$('rg').textContent=r?'声域 '+noteName(mf(r.lo))+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+noteName(mf(r.hi))+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+(r.hi-r.lo)+'半音 = '+((r.hi-r.lo)/12).toFixed(1)+'オクターブ\n登録 '+rl.length+'件: '+rl.map(x=>x.m).sort((a,b)=>a-b).map(m=>noteName(mf(m))).join(' '):'声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';}
+$('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;selSeg.reg=true;rl.push({m:selSeg.sum/selSeg.n,hold:T});$('rreg').disabled=true;drawRg();});
+$('rclr').addEventListener('click',()=>{rl=[];segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.reg=false);if(selSeg)$('rreg').disabled=selSeg.t1-selSeg.t0<.3;drawRg();});
+setInterval(()=>{drawLv();drawRg();},300);
+// ===== 練習履歴 =====
+const HK='spec_hist';
+const hget=()=>{try{return JSON.parse(localStorage.getItem(HK)||'[]');}catch(e){return[];}};
+function hset(a){try{localStorage.setItem(HK,JSON.stringify(a));}catch(e){$('msg').textContent='履歴を保存できません（この環境では保存が許可されていません）';}}
+function drawHs(){
+ const a=hget(),c=$('hc').getContext('2d');c.fillStyle='#000';c.fillRect(0,0,1100,100);
+ const L=a.slice(-30),bw=1100/Math.max(L.length,10),Y=m=>100-(m-36)/60*100;
+ L.forEach((h,i)=>{c.fillStyle='#4a6fd8';c.fillRect(i*bw+bw*.2,Y(h.hi),bw*.6,Math.max(3,Y(h.lo)-Y(h.hi)));});
+ c.strokeStyle=YE;c.lineWidth=2;c.beginPath();L.forEach((h,i)=>{const x=(i+.5)*bw,y=100-h.sc;i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();
+ $('hl').innerHTML=a.length?'<table style="width:100%;border-collapse:collapse"><tr><th>日時</th><th>声域</th><th>スコア</th><th>最長保持</th><th>平均音量</th></tr>'+a.slice().reverse().map(h=>'<tr><td>'+h.d+'</td><td>'+noteName(mf(h.lo))+'〜'+noteName(mf(h.hi))+'</td><td>'+h.sc+'</td><td>'+h.hold+'秒</td><td>'+(h.db==null?'―':h.db+' dB')+'</td></tr>').join('')+'</table>':'履歴はまだありません。練習のあとに「今回を保存」を押してください';
+}
+$('hsave').addEventListener('click',()=>{
+ const r=rangeInfo();if(!r){$('msg').textContent='声域が未登録です（基音を選択して「声域に登録」を押してください）';return;}
+ const d=lvl.filter(e=>e[1]>-60).map(e=>e[1]),a=hget();
+ a.push({d:new Date().toISOString().slice(0,16).replace('T',' '),lo:r.lo,hi:r.hi,sc:best,hold:+r.hold.toFixed(1),db:d.length?+(d.reduce((x,y)=>x+y)/d.length).toFixed(1):null});
+ hset(a.slice(-100));drawHs();
+});
+$('hcsv').addEventListener('click',()=>{const a=hget();dl(new Blob(['\ufeff日時,最低音,最高音,スコア,最長保持秒,平均dB\n'+a.map(h=>[h.d,noteName(mf(h.lo)),noteName(mf(h.hi)),h.sc,h.hold,h.db].join(',')).join('\n')],{type:'text/csv'}),'practice.csv');});
+$('hclr').addEventListener('click',()=>{if(confirm('履歴を消去しますか？')){hset([]);drawHs();}});
+drawHs();
+// ===== 動画に基音ラインを焼き込み書き出し(実時間で再生しながら録画) =====
+let bk=null;
+$('bake').addEventListener('click',async()=>{
+ if(bk){bk.stop();return;}
+ if(!v.src){$('msg').textContent='先にファイルを読み込んでください';return;}
+ try{
+  setup();await ac.resume();
+  const bw=1280,vh=v.videoWidth?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:0,bh=280,cv=document.createElement('canvas');cv.width=bw;cv.height=vh+bh;
+  const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();srcNode.connect(dst);
+  const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
+  const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const r=new MediaRecorder(st,mt?{mimeType:mt}:{}),ch=[];let alive=true;
+  const en=()=>{if(bk===r)r.stop();};
+  r.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
+  r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{srcNode.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';dl(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
+  const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
+   g.fillStyle='#000';g.fillRect(0,0,bw,vh+bh);if(vh)g.drawImage(v,0,0,bw,vh);
+   g.drawImage(sp,0,vh,bw,bh);g.drawImage(ov,0,vh,bw,bh);
+   const l=plog[plog.length-1];if(l&&tn()-l[0]<.4){const f=mf(l[1]),t=noteName(f)+'  '+f.toFixed(0)+' Hz';g.font='700 40px sans-serif';g.lineWidth=6;g.strokeStyle='#000';g.fillStyle=CY;g.strokeText(t,24,56);g.fillText(t,24,56);}};
+  bk=r;$('bake').textContent='書き出し中…（クリックで中止して保存）';
+  $('rate').value='1';v.playbackRate=1;
+  if(v.currentTime>.01)await new Promise(res=>{v.addEventListener('seeked',res,{once:true});v.currentTime=0;});
+  clear();plog=[];lvl=[];v.addEventListener('ended',en);
+  r.start(1000);draw();await v.play();
+ }catch(e){bk=null;$('bake').textContent='動画に焼き込み書き出し';$('msg').textContent='書き出しできません: '+(e.message||e.name);}
+});
 drawOv();
 </script>
 </body>
