@@ -544,7 +544,7 @@ setInterval(()=>{if(la==null||lbT==null)return;
  if(!v.paused&&v.currentTime>=lbT){lj=true;v.currentTime=la;}
  const d=v.duration;if(d){const r=$('lrg');r.style.display='';r.style.left='calc(12px + (100% - 24px)*'+(la/d)+')';r.style.width='calc((100% - 24px)*'+((lbT-la)/d)+')';}},40);
 // ===== ターゲット音練習 =====
-const tsel=$('tgn');for(let m=36;m<=84;m++){const o=document.createElement('option');o.value=m;o.textContent=noteName(mf(m))+' ('+mf(m).toFixed(1)+'Hz)';tsel.appendChild(o);}tsel.value=69;
+const tsel=$('tgn');for(let m=15;m<=135;m++){const o=document.createElement('option');o.value=m;o.textContent=noteName(mf(m))+' ('+mf(m).toFixed(1)+'Hz)';tsel.appendChild(o);}tsel.value=69;
 let tg={on:false,acc:0,out:0,t:0,errs:[],ok:0,tries:0},osc=null;
 function tgStart(){tg.on=true;tg.acc=0;tg.out=0;tg.errs=[];tg.t=performance.now()/1000;tg.tries++;$('tgb').textContent='中止';$('tgm').textContent='声を出してください…';}
 function tgt(m){
@@ -556,7 +556,7 @@ function tgt(m){
  if(tg.acc>=need){tg.on=false;tg.ok++;$('tgb').textContent='開始';$('tgm').textContent='成功！ 平均誤差 '+(tg.errs.reduce((a,b)=>a+b,0)/tg.errs.length).toFixed(1)+'¢（成功 '+tg.ok+' / 挑戦 '+tg.tries+'）';}
 }
 $('tgb').addEventListener('click',()=>{if(tg.on){tg.on=false;$('tgb').textContent='開始';$('tgm').textContent='中止しました';}else tgStart();});
-$('tgr').addEventListener('click',()=>{const r=rangeInfo(),a=r?Math.round(r.lo):48,b=r?Math.round(r.hi):72;tsel.value=Math.max(36,Math.min(84,a+Math.floor(Math.random()*(b-a+1))));if(osc)osc.frequency.value=mf(+tsel.value);tgStart();});
+$('tgr').addEventListener('click',()=>{const r=rangeInfo(),a=r?Math.round(r.lo):48,b=r?Math.round(r.hi):72;tsel.value=Math.max(15,Math.min(135,a+Math.floor(Math.random()*(b-a+1))));if(osc)osc.frequency.value=mf(+tsel.value);tgStart();});
 tsel.addEventListener('change',()=>{if(osc)osc.frequency.value=mf(+tsel.value);});
 $('tgo').addEventListener('click',()=>{
  if(osc){osc.stop();osc=null;$('tgo').textContent='基準音を鳴らす';return;}
