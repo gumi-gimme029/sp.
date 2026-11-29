@@ -411,7 +411,8 @@ const ovw=$('ovw'),ox=ovw.getContext('2d');
 async function overview(f){
  ox.fillStyle='#000';ox.fillRect(0,0,1100,80);$('ovt').textContent='全体を解析中…';
  try{
-  const b=await new OfflineAudioContext(1,1,44100).decodeAudioData(await f.arrayBuffer());
+  const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext,ac=new OAC(1,1,44100),ab=await f.arrayBuffer();
+   const b=await new Promise((res,rej)=>{const r=ac.decodeAudioData(ab,res,rej);if(r&&r.then)r.then(res,rej);});
   const d=b.getChannelData(0),sr=b.sampleRate,N=2048,hiF=Math.min(+$('fmax').value||8000,sr/2),gain=+$('gain').value,rg=+$('range').value||90;
   const img=ox.createImageData(1100,80),re=new Float64Array(N),im=new Float64Array(N);
   for(let x=0;x<1100;x++){
@@ -422,7 +423,7 @@ async function overview(f){
     let t=(20*Math.log10(m/N+1e-9)+rg+gain)/rg;t=t<0?0:t>1?1:t;const col=lut[Math.round(t*255)],o=(y*1100+x)*4;img.data[o]=col[0];img.data[o+1]=col[1];img.data[o+2]=col[2];img.data[o+3]=255;}
   }
   ox.putImageData(img,0,0);$('ovt').textContent='全体像 0〜'+Math.round(hiF)+' Hz（クリックでシーク）';
- }catch(e){$('ovt').textContent='全体解析できませんでした: '+(e.message||e.name);}
+ }catch(e){$('ovt').textContent='全体解析できませんでした（この形式・サイズは端末で読み込めない可能性があります）: '+(e&&(e.message||e.name)||'不明なエラー');}
 }
 ovw.addEventListener('click',e=>{const r=ovw.getBoundingClientRect();if(v.duration)v.currentTime=(e.clientX-r.left)/r.width*v.duration;});
 setInterval(()=>{$('ph').style.left='calc(12px + (100% - 24px)*'+((v.currentTime/v.duration)||0)+')';},100);
@@ -485,7 +486,7 @@ function drawRl(){
  $('rl').innerHTML=rl.length?'<table style="width:100%;border-collapse:collapse"><tr><th>登録した音程</th><th>周波数</th><th>保持</th><th>平均音量</th></tr>'+rl.slice().sort((a,b)=>a.lo-b.lo).map(x=>'<tr><td>'+nc(x.lo)+(x.hi-x.lo>.05?'〜'+nc(x.hi):'')+'</td><td>'+mf(x.lo).toFixed(1)+(x.hi-x.lo>.05?'〜'+mf(x.hi).toFixed(1):'')+' Hz</td><td>'+x.hold.toFixed(1)+' 秒</td><td>'+(x.db==null?'―':x.db.toFixed(1)+' dB')+'</td></tr>').join('')+'</table>':'';
 }
 function drawRg(){drawRl();const r=rangeInfo();if(!r){$('rg').textContent='声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';return;}
- const w=r.hi-r.lo;$('rg').textContent='声域 '+nc(r.lo)+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+nc(r.hi)+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+w.toFixed(1)+'半音（'+Math.round(w*100)+'¢）= '+(w/12).toFixed(2)+'オクターブ');}
+ const w=r.hi-r.lo;$('rg').textContent='声域 '+nc(r.lo)+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+nc(r.hi)+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+w.toFixed(1)+'半音（'+Math.round(w*100)+'¢）= '+(w/12).toFixed(2)+'オクターブ';}
 $('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;
  const ms=selSeg.pts.map(q=>q.m).sort((a,b)=>a-b);let lo,hi;
  if(ms.length>=8){lo=ms[Math.floor(ms.length*.05)];hi=ms[Math.ceil(ms.length*.95)-1];}else lo=hi=selSeg.sum/selSeg.n;
@@ -493,7 +494,6 @@ $('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=se
   selSeg.reg=true;rl.push({lo,hi,hold:T,db:dv.length?+(dv.reduce((x,y)=>x+y)/dv.length).toFixed(1):null});rsave();$('rreg').disabled=true;drawRg();});
 $('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.reg=false);if(selSeg)$('rreg').disabled=selSeg.t1-selSeg.t0<.3;drawRg();});
 setInterval(()=>{drawLv();drawRg();},300);
-drawHs();
 // ===== 動画に基音ラインを焼き込み書き出し(実時間で再生しながら録画) =====
 let bk=null;
 $('bake').addEventListener('click',async()=>{
