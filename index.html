@@ -476,7 +476,8 @@ function drawLv(){
  lx.stroke();$('lvt').textContent='音量 現在 '+Math.max(-70,lvl[lvl.length-1][1]).toFixed(1)+' dB / 直近30秒の最大 '+pk.toFixed(1)+' dB（0 dBが最大）';
 }
 // ===== 声域 =====
-let rl=[];
+let rl=[];try{rl=JSON.parse(localStorage.getItem('spec_range')||'[]');}catch(e){rl=[];}
+function rsave(){try{localStorage.setItem('spec_range',JSON.stringify(rl));}catch(e){$('msg').textContent='声域を保存できません（この環境では保存が許可されていません）';}}
 function nc(m){const r=Math.round(m),c=Math.round((m-r)*100);return noteName(mf(r))+(c?(c>0?'+':'')+c+'¢':'');}
 function rangeInfo(){if(!rl.length)return null;return{lo:Math.min(...rl.map(x=>x.lo)),hi:Math.max(...rl.map(x=>x.hi)),hold:Math.max(...rl.map(x=>x.hold))};}
 function drawRg(){const r=rangeInfo();if(!r){$('rg').textContent='声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';return;}
@@ -484,8 +485,8 @@ function drawRg(){const r=rangeInfo();if(!r){$('rg').textContent='声域 ―（�
 $('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;
  const ms=selSeg.pts.map(q=>q.m).sort((a,b)=>a-b);let lo,hi;
  if(ms.length>=8){lo=ms[Math.floor(ms.length*.05)];hi=ms[Math.ceil(ms.length*.95)-1];}else lo=hi=selSeg.sum/selSeg.n;
- selSeg.reg=true;rl.push({lo,hi,hold:T});$('rreg').disabled=true;drawRg();});
-$('rclr').addEventListener('click',()=>{rl=[];segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.reg=false);if(selSeg)$('rreg').disabled=selSeg.t1-selSeg.t0<.3;drawRg();});
+ selSeg.reg=true;rl.push({lo,hi,hold:T});rsave();$('rreg').disabled=true;drawRg();});
+$('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.reg=false);if(selSeg)$('rreg').disabled=selSeg.t1-selSeg.t0<.3;drawRg();});
 setInterval(()=>{drawLv();drawRg();},300);
 // ===== 練習履歴 =====
 const HK='spec_hist';
@@ -586,6 +587,7 @@ function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage
 try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});}catch(e){}
 SID.forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,ssave)));
 $('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));if(an)applyFFT();clear();drawOv();});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 drawOv();
 </script>
 </body>
