@@ -361,7 +361,7 @@ $('mic').addEventListener('click',async()=>{
 const LG=()=>$('lg').checked;
 function fy(y,lo,hi){const t=1-y/(H-1);if(LG()){const a=Math.max(lo,30);return a*Math.pow(hi/a,t);}return lo+(hi-lo)*t;}
 function yf(f,lo,hi){let t;if(LG()){const a=Math.max(lo,30);t=Math.log(f/a)/Math.log(hi/a);}else t=(f-lo)/(hi-lo);return H-1-t*(H-1);}
-let plog=[],mt0=0,best=0,fq=0,ptx=0,ftx=0,fF=[];
+let plog=[],mt0=0,best=0,fq=0,ptx=0,ftx=0,fF=[],pu=0,lastN=0;
 const tn=()=>micNode&&$('src').value!=='video'?(performance.now()-mt0)/1000:v.currentTime;
 function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 // ビブラート・安定度・スコア
@@ -432,8 +432,10 @@ function drawPr(){
  c.fillStyle=CY;for(const x of ns)c.fillRect(x.s*PX,Y(x.n)+1,Math.max(2,(x.e-x.s)*PX),ROW-2);
  c.fillStyle='#aaa';for(let m=a;m<=b;m++)if(m%12===0)c.fillText('C'+(m/12-1)+' '+Math.round(440*Math.pow(2,(m-69)/12))+'Hz',box.scrollLeft+3,Y(m)+ROW-2);
  if(!ns.length&&!pr.dataset.i&&box.clientHeight){box.scrollTop=Y(60)-box.clientHeight/2;pr.dataset.i=1;}
- if(atEnd&&ns.length){const y=Y(ns[ns.length-1].n);if(y<box.scrollTop||y>box.scrollTop+box.clientHeight-ROW)box.scrollTop=y-box.clientHeight/2;box.scrollLeft=box.scrollWidth;}
+ if(atEnd&&ns.length&&performance.now()-pu>4000){const L=ns[ns.length-1].n,y=Y(L);if(L!==lastN&&(y<box.scrollTop||y>box.scrollTop+box.clientHeight-ROW))box.scrollTop=y-box.clientHeight/2;lastN=L;box.scrollLeft=box.scrollWidth;}
 }
+['wheel','touchstart','pointerdown'].forEach(e=>$('prw').addEventListener(e,()=>{pu=performance.now();},{passive:true}));
+let sq=0;$('prw').addEventListener('scroll',()=>{if(!sq){sq=1;requestAnimationFrame(()=>{sq=0;drawPr();});}});
 setInterval(drawPr,500);
 function vl(n){const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b;}
 $('midi').addEventListener('click',()=>{
