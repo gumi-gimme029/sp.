@@ -69,7 +69,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数�
 <div id="p_vw" class="pane" style="display:none"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><canvas id="vc" width="480" height="260" style="width:480px;height:260px;max-width:100%"></canvas>
 <div><div id="vwc" style="font-size:72px;line-height:1;font-weight:700">―</div><label>声のタイプ<select id="vsx"><option value="1">男声</option><option value="1.17">女声</option><option value="1.3">子ども</option></select></label>
 <div><small>F1・F2から推定した、最も近い日本語の母音（目安）。基音が高いと外れやすいです</small></div></div></div></div>
-<div id="p_lv" class="pane" style="display:none"><span style="float:right"><button id="rund">直前の登録を取り消す</button> <button id="rclr">声域をリセット</button></span><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><canvas id="kb" width="1100" height="110" style="height:110px;margin-bottom:4px"></canvas><div id="kl" style="font-size:12px;margin-bottom:8px;min-height:1.2em"></div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
+<div id="p_lv" class="pane" style="display:none"><span style="float:right"><button id="rund">直前の登録を取り消す</button> <button id="rclr">声域をリセット</button></span><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><div style="margin-bottom:6px"><button id="rpng">声域をPNG出力</button> <button id="rcsv">CSV出力</button> <button id="rcpy">テキストをコピー</button></div><canvas id="kb" width="1100" height="110" style="height:110px;margin-bottom:4px"></canvas><div id="kl" style="font-size:12px;margin-bottom:8px;min-height:1.2em"></div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
 <div id="p_hs" class="pane" style="display:none"><button id="hsave">今回を保存</button> <button id="hcsv">CSV保存</button> <button id="hclr">履歴を消去</button><canvas id="hc" width="1100" height="100" style="height:100px;margin-top:8px"></canvas><small>青=声域 / 黄=スコア（直近30回）</small><div id="hl" style="font-size:13px;overflow:auto;max-height:180px"></div></div>
 <div id="p_rc" class="pane" style="display:none"><label style="display:inline-flex"><input type="checkbox" id="recon" checked>マイク使用中は録音する</label>　
 <span id="rst">未録音</span>　<button id="rplay">ここまでを聞く</button>　<a id="rdl" download style="display:none">録音を保存</a>
@@ -511,8 +511,8 @@ $('rreg').addEventListener('click',()=>{const ty=gty();if(!selSeg||(selSeg.regs&
 $('rund').addEventListener('click',()=>{const e=rl.pop();if(!e)return;const q=rseg.get(e);if(q&&q.regs)delete q.regs[e.ty];rsave();rbtn();drawRg();});
 $('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.regs=null);rbtn();drawRg();});
 const kx=$('kb').getContext('2d'),BK=[1,3,6,8,10],isB=m=>BK.includes(((m%12)+12)%12);
-function drawKb(){
- const r=rangeInfo(),lm=lastF>0?Math.round(69+12*Math.log2(lastF/440)):null;
+function drawKb(nl){
+ const r=rangeInfo(),lm=lastF>0&&!nl?Math.round(69+12*Math.log2(lastF/440)):null;
  const a=12,b=120;
  let nw=0;for(let m=a;m<=b;m++)if(!isB(m))nw++;
  const W2=1100,H2=110,ww=W2/nw,bh=H2*.62,bw=ww*.62,x0=0,M=merged();
@@ -521,6 +521,24 @@ function drawKb(){
  let wi=0;for(let m=a;m<=b;m++)if(!isB(m)){stripe(m,x0+wi*ww+1,ww-2,H2,1,'#f4f4f4');if(((m%12)+12)%12===0){kx.fillStyle='#333';kx.fillText('C'+(m/12-1),x0+wi*ww+3,H2-4);}wi++;}
  wi=0;for(let m=a;m<=b;m++){if(isB(m)){stripe(m,x0+wi*ww-bw/2,bw,bh,0,'#222');}else wi++;}
 }
+$('rpng').addEventListener('click',()=>{
+ const M=merged();if(!M.length){$('msg').textContent='出力できる声域がありません';return;}
+ drawKb(true);
+ const W2=1100,Hh=190+M.length*26+10,c=document.createElement('canvas');c.width=W2;c.height=Hh;const g=c.getContext('2d');
+ g.fillStyle='#111';g.fillRect(0,0,W2,Hh);g.fillStyle='#fff';g.font='700 22px sans-serif';g.fillText('声域　'+new Date().toLocaleDateString('ja-JP'),16,34);
+ g.drawImage($('kb'),0,50,W2,110);g.font='16px sans-serif';
+ M.forEach((x,i)=>{const y=190+i*26;g.fillStyle='hsl('+th(x.ty)+',70%,60%)';g.fillRect(16,y-12,14,14);g.fillStyle='#fff';g.fillText('【'+x.ty+'】 '+nc(x.lo)+' 〜 '+nc(x.hi)+'  ('+mf(x.lo).toFixed(1)+' 〜 '+mf(x.hi).toFixed(1)+' Hz)  幅 '+(x.hi-x.lo).toFixed(1)+'半音',40,y);});
+ c.toBlob(b=>dl(b,'voice-range.png'));
+});
+$('rcsv').addEventListener('click',()=>{
+ const M=merged();if(!M.length){$('msg').textContent='出力できる声域がありません';return;}
+ const q=t=>'"'+String(t).replace(/"/g,'""')+'"';
+ dl(new Blob(['\ufeff種類,最低音,最高音,最低Hz,最高Hz,幅(半音)\n'+M.map(x=>[q(x.ty),q(nc(x.lo)),q(nc(x.hi)),mf(x.lo).toFixed(1),mf(x.hi).toFixed(1),(x.hi-x.lo).toFixed(1)].join(',')).join('\n')],{type:'text/csv'}),'voice-range.csv');
+});
+$('rcpy').addEventListener('click',()=>{
+ if(!merged().length){$('msg').textContent='出力できる声域がありません';return;}
+ (navigator.clipboard?navigator.clipboard.writeText($('rg').textContent):Promise.reject()).then(()=>{$('msg').textContent='';$('rcpy').textContent='コピーしました';setTimeout(()=>{$('rcpy').textContent='テキストをコピー';},1500);}).catch(()=>{$('msg').textContent='コピーできませんでした（この環境では許可されていません）';});
+});
 setInterval(drawKb,150);
 setInterval(()=>{drawLv();drawRg();},300);
 // ===== 練習履歴 =====
