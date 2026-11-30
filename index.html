@@ -69,7 +69,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <div id="p_vw" class="pane" style="display:none"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><canvas id="vc" width="480" height="260" style="width:480px;height:260px;max-width:100%"></canvas>
 <div><div id="vwc" style="font-size:72px;line-height:1;font-weight:700">―</div><label>声のタイプ<select id="vsx"><option value="1">男声</option><option value="1.17">女声</option><option value="1.3">子ども</option></select></label>
 <div><small>F1・F2から推定した、最も近い日本語の母音（目安）。基音が高いと外れやすいです</small></div></div></div></div>
-<div id="p_lv" class="pane" style="display:none"><span style="float:right"><button id="rund">直前の登録を取り消す</button> <button id="rclr">声域をリセット</button></span><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><div style="margin-bottom:6px"><button id="rpng">声域をPNG出力</button> <button id="rcsv">CSV出力</button> <button id="rcpy">テキストをコピー</button></div><canvas id="kb" width="1100" height="110" style="height:110px;margin-bottom:4px"></canvas><div id="kl" style="font-size:12px;margin-bottom:8px;min-height:1.2em"></div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
+<div id="p_lv" class="pane" style="display:none"><span style="float:right"><button id="rund">直前の登録を取り消す</button> <button id="rclr">声域をリセット</button></span><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><div style="margin-bottom:6px"><button id="rpng">声域をPNG出力</button> <button id="rcsv">CSV出力</button> <button id="rcpy">テキストをコピー</button> <button id="rimp">CSV読み込み</button><input type="file" id="rfile" accept=".csv,text/csv,text/plain" hidden></div><canvas id="kb" width="1100" height="110" style="height:110px;margin-bottom:4px"></canvas><div id="kl" style="font-size:12px;margin-bottom:8px;min-height:1.2em"></div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
 <div id="p_hs" class="pane" style="display:none"><button id="hsave">今回を保存</button> <button id="hcsv">CSV保存</button> <button id="hclr">履歴を消去</button><canvas id="hc" width="1100" height="100" style="height:100px;margin-top:8px"></canvas><small>青=声域 / 黄=スコア（直近30回）</small><div id="hl" style="font-size:13px;overflow:auto;max-height:180px"></div></div>
 <div id="p_rc" class="pane" style="display:none"><label style="display:inline-flex"><input type="checkbox" id="recon" checked>マイク使用中は録音する</label>　
 <span id="rst">未録音</span>　<button id="rplay">ここまでを聞く</button>　<a id="rdl" download style="display:none">録音を保存</a>
@@ -539,6 +539,39 @@ $('rcsv').addEventListener('click',()=>{
 $('rcpy').addEventListener('click',()=>{
  if(!merged().length){$('msg').textContent='出力できる声域がありません';return;}
  (navigator.clipboard?navigator.clipboard.writeText($('rg').textContent):Promise.reject()).then(()=>{$('msg').textContent='';$('rcpy').textContent='コピーしました';setTimeout(()=>{$('rcpy').textContent='テキストをコピー';},1500);}).catch(()=>{$('msg').textContent='コピーできませんでした（この環境では許可されていません）';});
+});
+function csvRows(t){const rows=[];let r=[],c='',q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];
+  if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+  else if(ch==='"')q=true;else if(ch===','){r.push(c);c='';}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';if(r.some(x=>x!==''))rows.push(r);r=[];}else c+=ch;}
+ r.push(c);if(r.some(x=>x!==''))rows.push(r);return rows;}
+function n2m(x){x=String(x||'').trim().replace('♯','#').replace('♭','b').replace('−','-');
+ const m=x.match(/^([A-Ga-g])([#b]?)(-?\d+)(?:\s*([+-])\s*(\d+)\s*¢?)?$/);if(!m)return null;
+ const b={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1].toUpperCase()]+(m[2]==='#'?1:m[2]==='b'?-1:0);
+ return 12*(+m[3]+1)+b+(m[4]?(m[4]==='-'?-1:1)*(+m[5])/100:0);}
+const h2m=x=>{const f=parseFloat(x);return f>0?69+12*Math.log2(f/440):null;};
+$('rimp').addEventListener('click',()=>$('rfile').click());
+$('rfile').addEventListener('change',async()=>{
+ const f=$('rfile').files[0];$('rfile').value='';if(!f)return;
+ try{
+  const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('\ufffd'))t=new TextDecoder('shift_jis').decode(buf);
+  const rows=csvRows(t.replace(/^\ufeff/,''));if(!rows.length)throw new Error('空のファイルです');
+  const hd=rows[0].map(x=>x.trim()),fi=re=>hd.findIndex(x=>re.test(x));
+  let iT=fi(/種類|type/i),iLn=fi(/最低音/),iHn=fi(/最高音/),iLf=fi(/最低.*Hz/i),iHf=fi(/最高.*Hz/i),data=rows.slice(1);
+  if(iT<0&&iLn<0&&iLf<0){iT=0;iLn=1;iHn=2;iLf=3;iHf=4;data=rows;}
+  let add=0,skip=0;
+  for(const r of data){
+   const ty=(r[iT]||'').trim()||'未分類';let lo=n2m(r[iLn]),hi=n2m(r[iHn]);
+   if(lo==null)lo=h2m(r[iLf]);if(hi==null)hi=h2m(r[iHf]);
+   if(lo==null||hi==null){skip++;continue;}
+   if(lo>hi)[lo,hi]=[hi,lo];
+   if(rl.some(e=>(e.ty||'未分類')===ty&&Math.abs(e.lo-lo)<.01&&Math.abs(e.hi-hi)<.01)){skip++;continue;}
+   rl.push({lo,hi,hold:0,ty});add++;
+  }
+  rsave();drawRg();$('msg').textContent='';
+  $('rimp').textContent='読み込みました（追加 '+add+'件'+(skip?'・スキップ '+skip+'件':'')+'）';setTimeout(()=>{$('rimp').textContent='CSV読み込み';},3000);
+ }catch(e){$('msg').textContent='CSVを読み込めませんでした: '+(e.message||e.name);}
 });
 setInterval(drawKb,150);
 setInterval(()=>{drawLv();drawRg();},300);
