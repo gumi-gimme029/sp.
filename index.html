@@ -37,10 +37,10 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <body>
 <main>
 <h1>動画付きスペクトログラムビューア</h1>
-<div id="drop" class="card">動画・音声ファイルをここにドロップ、または
-<input type="file" id="file" accept="video/*,audio/*"></div>
+<div id="drop" class="card">動画・音声ファイル（wav・mp3・flac・m4aなど）をここにドロップ、または
+<input type="file" id="file" accept="video/*,audio/*,.wav,.wave,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.aif,.aiff,.aifc,.weba,.wma,.mka,.mp4,.mov,.m4v,.webm,.mkv"></div>
 <div class="card"><video id="v" controls playsinline></video></div>
-<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px;white-space:pre-line">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><button id="rreg" disabled style="margin-top:6px">この基音を声域に登録</button><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
+<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><button id="rreg" disabled style="margin-top:6px">この基音を声域に登録</button><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
 <div class="card stage">
 <canvas id="sp" width="1100" height="320"></canvas>
 <canvas id="ov" width="1100" height="320"></canvas>
@@ -56,7 +56,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 </div>
 <div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><i id="lrg" style="position:absolute;top:12px;height:80px;display:none;background:rgba(110,160,255,.3);pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small><div style="margin-top:4px"><button id="la">A地点</button> <button id="lb">B地点</button> <button id="lc">ループ解除</button> <small id="lt">ループなし</small></div></div>
 <div class="card">
-<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_rc">録音</button></div>
+<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
 <div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜20kHz）。MIDI保存で書き出せます</small></div>
 <div id="p_fm" class="pane" style="display:none"><canvas id="fs" width="1100" height="120" style="height:120px"></canvas><div id="ft" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin-top:4px;opacity:.35">F1     ― Hz   F2     ― Hz   F3     ― Hz
 F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数軸、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
@@ -69,7 +69,8 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数�
 <div id="p_vw" class="pane" style="display:none"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><canvas id="vc" width="480" height="260" style="width:480px;height:260px;max-width:100%"></canvas>
 <div><div id="vwc" style="font-size:72px;line-height:1;font-weight:700">―</div><label>声のタイプ<select id="vsx"><option value="1">男声</option><option value="1.17">女声</option><option value="1.3">子ども</option></select></label>
 <div><small>F1・F2から推定した、最も近い日本語の母音（目安）。基音が高いと外れやすいです</small></div></div></div></div>
-<div id="p_lv" class="pane" style="display:none"><button id="rclr" style="float:right">声域をリセット</button><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><div id="rl" style="font-size:13px;overflow:auto;max-height:200px;margin-bottom:6px"></div><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
+<div id="p_lv" class="pane" style="display:none"><button id="rclr" style="float:right">声域をリセット</button><div id="rg" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin-bottom:6px">声域 ―</div><canvas id="kb" width="1100" height="110" style="height:110px;margin-bottom:8px"></canvas><canvas id="lv" width="1100" height="120" style="height:120px"></canvas><small id="lvt">音量 ―（直近30秒・dBFS）</small></div>
+<div id="p_hs" class="pane" style="display:none"><button id="hsave">今回を保存</button> <button id="hcsv">CSV保存</button> <button id="hclr">履歴を消去</button><canvas id="hc" width="1100" height="100" style="height:100px;margin-top:8px"></canvas><small>青=声域 / 黄=スコア（直近30回）</small><div id="hl" style="font-size:13px;overflow:auto;max-height:180px"></div></div>
 <div id="p_rc" class="pane" style="display:none"><label style="display:inline-flex"><input type="checkbox" id="recon" checked>マイク使用中は録音する</label>　
 <span id="rst">未録音</span>　<button id="rplay">ここまでを聞く</button>　<a id="rdl" download style="display:none">録音を保存</a>
 <audio id="ra" controls style="width:100%;margin-top:6px"></audio>
@@ -221,8 +222,8 @@ function detectS(lo,hi){
  return f0;
 }
 // 基音の保持区間(幅・途切れ許容つき)
-function mk(m,now){return{t0:now,t1:now,c0:scrollX,c1:scrollX,lm:m,sum:m,n:1,mn:m,mx:m,pts:[],sel:false};}
-function ext(q,m,now){q.t1=now;q.c1=scrollX;q.lm=m;q.sum+=m;q.n++;if(m<q.mn)q.mn=m;if(m>q.mx)q.mx=m;}
+function mk(m,now){return{t0:now,t1:now,c0:scrollX,c1:scrollX,lm:m,sum:m,n:1,pts:[],sel:false};}
+function ext(q,m,now){q.t1=now;q.c1=scrollX;q.lm=m;q.sum+=m;q.n++;}
 // 幅の外に外れた検出は「途切れ」として扱い、許容時間内に幅の中へ戻れば同じ区間を続ける
 function track(m,now){
  const tol=+$('htol').value||2,gv=+$('hgap').value,g=isNaN(gv)?0.3:gv;
@@ -249,8 +250,8 @@ ov.addEventListener('click',e=>{
  for(const s of all){const d=col<s.c0?s.c0-col:col>s.c1?col-s.c1:0;if(d<=pad&&d<bd){bd=d;hit=s;}}
  if(!hit){paintSel(null);$('rreg').disabled=true;$('hold').textContent='その位置に基音は検出されていません';return;}
  paintSel(hit);
- const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);const fl=440*Math.pow(2,(hit.mn-69)/12),fh=440*Math.pow(2,(hit.mx-69)/12);
- $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm)+'\n最低 '+fl.toFixed(1)+' Hz  '+noteLong(fl)+'\n最高 '+fh.toFixed(1)+' Hz  '+noteLong(fh);analyze(hit);
+ const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);
+ $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm);analyze(hit);
 });
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
@@ -411,8 +412,7 @@ const ovw=$('ovw'),ox=ovw.getContext('2d');
 async function overview(f){
  ox.fillStyle='#000';ox.fillRect(0,0,1100,80);$('ovt').textContent='全体を解析中…';
  try{
-  const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext,ac=new OAC(1,1,44100),ab=await f.arrayBuffer();
-   const b=await new Promise((res,rej)=>{const r=ac.decodeAudioData(ab,res,rej);if(r&&r.then)r.then(res,rej);});
+  const b=await new OfflineAudioContext(1,1,44100).decodeAudioData(await f.arrayBuffer());
   const d=b.getChannelData(0),sr=b.sampleRate,N=2048,hiF=Math.min(+$('fmax').value||8000,sr/2),gain=+$('gain').value,rg=+$('range').value||90;
   const img=ox.createImageData(1100,80),re=new Float64Array(N),im=new Float64Array(N);
   for(let x=0;x<1100;x++){
@@ -423,7 +423,7 @@ async function overview(f){
     let t=(20*Math.log10(m/N+1e-9)+rg+gain)/rg;t=t<0?0:t>1?1:t;const col=lut[Math.round(t*255)],o=(y*1100+x)*4;img.data[o]=col[0];img.data[o+1]=col[1];img.data[o+2]=col[2];img.data[o+3]=255;}
   }
   ox.putImageData(img,0,0);$('ovt').textContent='全体像 0〜'+Math.round(hiF)+' Hz（クリックでシーク）';
- }catch(e){$('ovt').textContent='全体解析できませんでした（この形式・サイズは端末で読み込めない可能性があります）: '+(e&&(e.message||e.name)||'不明なエラー');}
+ }catch(e){$('ovt').textContent='全体解析できませんでした: '+(e.message||e.name);}
 }
 ovw.addEventListener('click',e=>{const r=ovw.getBoundingClientRect();if(v.duration)v.currentTime=(e.clientX-r.left)/r.width*v.duration;});
 setInterval(()=>{$('ph').style.left='calc(12px + (100% - 24px)*'+((v.currentTime/v.duration)||0)+')';},100);
@@ -461,7 +461,7 @@ $('midi').addEventListener('click',()=>{
 });
 // PNG保存
 $('png').addEventListener('click',()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(sp,0,0);x.drawImage(ov,0,0);c.toBlob(b=>dl(b,'spectrogram.png'));});
-document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_tg','p_vw','p_lv','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_tg','p_vw','p_lv','p_hs','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
 
 // ===== 音量 =====
 let lvl=[],ltx=0;const lx=$('lv').getContext('2d'),mf=m=>440*Math.pow(2,(m-69)/12);
@@ -480,20 +480,46 @@ let rl=[];try{rl=JSON.parse(localStorage.getItem('spec_range')||'[]');}catch(e){
 function rsave(){try{localStorage.setItem('spec_range',JSON.stringify(rl));}catch(e){$('msg').textContent='声域を保存できません（この環境では保存が許可されていません）';}}
 function nc(m){const r=Math.round(m),c=Math.round((m-r)*100);return noteName(mf(r))+(c?(c>0?'+':'')+c+'¢':'');}
 function rangeInfo(){if(!rl.length)return null;return{lo:Math.min(...rl.map(x=>x.lo)),hi:Math.max(...rl.map(x=>x.hi)),hold:Math.max(...rl.map(x=>x.hold))};}
-let rlh='';
-function drawRl(){
- const h=rl.length+'|'+rl.map(x=>x.lo+','+x.hi+','+x.hold+','+x.db).join(';');if(h===rlh)return;rlh=h;
- $('rl').innerHTML=rl.length?'<table style="width:100%;border-collapse:collapse"><tr><th>登録した音程</th><th>周波数</th><th>保持</th><th>平均音量</th></tr>'+rl.slice().sort((a,b)=>a.lo-b.lo).map(x=>'<tr><td>'+nc(x.lo)+(x.hi-x.lo>.05?'〜'+nc(x.hi):'')+'</td><td>'+mf(x.lo).toFixed(1)+(x.hi-x.lo>.05?'〜'+mf(x.hi).toFixed(1):'')+' Hz</td><td>'+x.hold.toFixed(1)+' 秒</td><td>'+(x.db==null?'―':x.db.toFixed(1)+' dB')+'</td></tr>').join('')+'</table>':'';
-}
-function drawRg(){drawRl();const r=rangeInfo();if(!r){$('rg').textContent='声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';return;}
- const w=r.hi-r.lo;$('rg').textContent='声域 '+nc(r.lo)+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+nc(r.hi)+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+w.toFixed(1)+'半音（'+Math.round(w*100)+'¢）= '+(w/12).toFixed(2)+'オクターブ';}
+function drawRg(){const r=rangeInfo();if(!r){$('rg').textContent='声域 ―（スペクトログラムで基音を選択し「声域に登録」を押すと追加されます）';return;}
+ const w=r.hi-r.lo;$('rg').textContent='声域 '+nc(r.lo)+' ('+mf(r.lo).toFixed(1)+'Hz) 〜 '+nc(r.hi)+' ('+mf(r.hi).toFixed(1)+'Hz)　幅 '+w.toFixed(1)+'半音（'+Math.round(w*100)+'¢）= '+(w/12).toFixed(2)+'オクターブ\n登録 '+rl.length+'件: '+rl.slice().sort((a,b)=>a.lo-b.lo).map(x=>nc(x.lo)+(x.hi-x.lo>.05?'〜'+nc(x.hi):'')).join(' / ');}
 $('rreg').addEventListener('click',()=>{if(!selSeg||selSeg.reg)return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;
  const ms=selSeg.pts.map(q=>q.m).sort((a,b)=>a-b);let lo,hi;
  if(ms.length>=8){lo=ms[Math.floor(ms.length*.05)];hi=ms[Math.ceil(ms.length*.95)-1];}else lo=hi=selSeg.sum/selSeg.n;
- const dv=lvl.filter(e=>e[0]>=selSeg.t0&&e[0]<=selSeg.t1&&e[1]>-60).map(e=>e[1]);
-  selSeg.reg=true;rl.push({lo,hi,hold:T,db:dv.length?+(dv.reduce((x,y)=>x+y)/dv.length).toFixed(1):null});rsave();$('rreg').disabled=true;drawRg();});
+ selSeg.reg=true;rl.push({lo,hi,hold:T});rsave();$('rreg').disabled=true;drawRg();});
 $('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.reg=false);if(selSeg)$('rreg').disabled=selSeg.t1-selSeg.t0<.3;drawRg();});
+const kx=$('kb').getContext('2d'),BK=[1,3,6,8,10],isB=m=>BK.includes(((m%12)+12)%12);
+function drawKb(){
+ const r=rangeInfo(),lm=lastF>0?Math.round(69+12*Math.log2(lastF/440)):null;
+ let a=21,b=108;if(r){a=Math.min(a,Math.floor(r.lo));b=Math.max(b,Math.ceil(r.hi));}if(lm!=null){a=Math.min(a,lm);b=Math.max(b,lm);}
+ while(isB(a))a--;while(isB(b))b++;
+ let nw=0;for(let m=a;m<=b;m++)if(!isB(m))nw++;
+ const W2=1100,H2=110,ww=W2/nw,bh=H2*.62,bw=ww*.62,lo=r?Math.round(r.lo):null,hi=r?Math.round(r.hi):null,inR=m=>r&&m>=lo&&m<=hi;
+ kx.fillStyle='#000';kx.fillRect(0,0,W2,H2);kx.font='10px sans-serif';
+ let wi=0;for(let m=a;m<=b;m++)if(!isB(m)){kx.fillStyle=m===lm?'#ffb020':inR(m)?'#9ec5ff':'#f4f4f4';kx.fillRect(wi*ww+1,0,ww-2,H2);if(((m%12)+12)%12===0){kx.fillStyle='#333';kx.fillText('C'+(m/12-1),wi*ww+3,H2-4);}wi++;}
+ wi=0;for(let m=a;m<=b;m++){if(isB(m)){kx.fillStyle=m===lm?'#ff8a00':inR(m)?'#2f5fc9':'#222';kx.fillRect(wi*ww-bw/2,0,bw,bh);}else wi++;}
+}
+setInterval(drawKb,150);
 setInterval(()=>{drawLv();drawRg();},300);
+// ===== 練習履歴 =====
+const HK='spec_hist';
+const hget=()=>{try{return JSON.parse(localStorage.getItem(HK)||'[]');}catch(e){return[];}};
+function hset(a){try{localStorage.setItem(HK,JSON.stringify(a));}catch(e){$('msg').textContent='履歴を保存できません（この環境では保存が許可されていません）';}}
+function drawHs(){
+ const a=hget(),c=$('hc').getContext('2d');c.fillStyle='#000';c.fillRect(0,0,1100,100);
+ const L=a.slice(-30),bw=1100/Math.max(L.length,10),Y=m=>100-(m-36)/60*100;
+ L.forEach((h,i)=>{c.fillStyle='#4a6fd8';c.fillRect(i*bw+bw*.2,Y(h.hi),bw*.6,Math.max(3,Y(h.lo)-Y(h.hi)));});
+ c.strokeStyle=YE;c.lineWidth=2;c.beginPath();L.forEach((h,i)=>{const x=(i+.5)*bw,y=100-h.sc;i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();
+ $('hl').innerHTML=a.length?'<table style="width:100%;border-collapse:collapse"><tr><th>日時</th><th>声域</th><th>スコア</th><th>最長保持</th><th>平均音量</th></tr>'+a.slice().reverse().map(h=>'<tr><td>'+h.d+'</td><td>'+nc(h.lo)+'〜'+nc(h.hi)+'</td><td>'+h.sc+'</td><td>'+h.hold+'秒</td><td>'+(h.db==null?'―':h.db+' dB')+'</td></tr>').join('')+'</table>':'履歴はまだありません。練習のあとに「今回を保存」を押してください';
+}
+$('hsave').addEventListener('click',()=>{
+ const r=rangeInfo();if(!r){$('msg').textContent='声域が未登録です（基音を選択して「声域に登録」を押してください）';return;}
+ const d=lvl.filter(e=>e[1]>-60).map(e=>e[1]),a=hget();
+ a.push({d:new Date().toISOString().slice(0,16).replace('T',' '),lo:+r.lo.toFixed(2),hi:+r.hi.toFixed(2),sc:best,hold:+r.hold.toFixed(1),db:d.length?+(d.reduce((x,y)=>x+y)/d.length).toFixed(1):null});
+ hset(a.slice(-100));drawHs();
+});
+$('hcsv').addEventListener('click',()=>{const a=hget();dl(new Blob(['\ufeff日時,最低音,最高音,スコア,最長保持秒,平均dB\n'+a.map(h=>[h.d,nc(h.lo),nc(h.hi),h.sc,h.hold,h.db].join(',')).join('\n')],{type:'text/csv'}),'practice.csv');});
+$('hclr').addEventListener('click',()=>{if(confirm('履歴を消去しますか？')){hset([]);drawHs();}});
+drawHs();
 // ===== 動画に基音ラインを焼き込み書き出し(実時間で再生しながら録画) =====
 let bk=null;
 $('bake').addEventListener('click',async()=>{
@@ -573,6 +599,8 @@ function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage
 try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});}catch(e){}
 SID.forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,ssave)));
 $('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));if(an)applyFFT();clear();drawOv();});
+v.addEventListener('error',()=>{$('msg').textContent='このファイルは再生できません（形式がブラウザ非対応の可能性があります）';});
+v.addEventListener('loadedmetadata',()=>{$('msg').textContent='';});
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 drawOv();
 </script>
