@@ -59,7 +59,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
 <div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜20kHz）。MIDI保存で書き出せます</small></div>
 <div id="p_fm" class="pane" style="display:none"><canvas id="fs" width="1100" height="120" style="height:120px"></canvas><div id="ft" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin-top:4px;opacity:.35">F1     ― Hz   F2     ― Hz   F3     ― Hz
-F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数軸、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
+F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域は直線、高域は対数の軸）、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
 <div id="p_tg" class="pane" style="display:none">
 <div class="set"><label>目標音<select id="tgn"></select></label><label>保持(秒)<input type="number" id="tgs" value="5" min="1" max="30"></label><label>許容(セント)<input type="number" id="tgtol" value="30" min="5" max="100"></label>
 <button id="tgb">開始</button><button id="tgr">ランダム出題</button><button id="tgo">基準音を鳴らす</button></div>
@@ -88,6 +88,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>20〜20000Hz・対数�
 <label><input type="checkbox" id="note" checked>音名を表示</label></div>
 <h3>基音</h3><div class="set">
 <label><input type="checkbox" id="pitch" checked>基音を表示</label>
+<label>基音検出の下限(Hz)<input type="number" id="plo" value="30" min="5"><small>50Hz未満はFFTを16384以上に</small></label>
 <label>しきい値(dB)<input type="number" id="pth" value="20" min="3"></label>
 <label>選び方<select id="pmode"><option value="spl">音圧高い方優先</option><option value="hi">高い方優先</option><option value="lo">低い方優先</option></select></label>
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
@@ -182,7 +183,7 @@ function detect(){
 // スペクトルから基音を推定(倍音の和)
 function detectS(lo,hi){
  const sr=ac.sampleRate,n=data.length,bh=sr/2/n;
- const k0=Math.max(1,Math.floor(Math.max(lo,30)/bh)),k1=Math.min(n-2,Math.ceil(hi/bh));
+ const k0=Math.max(1,Math.floor(Math.max(lo,+$('plo').value||30)/bh)),k1=Math.min(n-2,Math.ceil(hi/bh));
  if(k1<=k0)return 0;
  let sum=0,peak=-1e9;
  for(let k=k0;k<=k1;k++){const v=data[k];sum+=v;if(v>peak)peak=v;}
@@ -289,7 +290,7 @@ function drawOv(){
  ($('marks').value.split(/[\s,]+/).map(Number).filter(f=>f>0&&f>=lo&&f<=hi)).forEach(f=>{
   const y=yOf(f);octx.strokeStyle='rgba(80,220,255,.8)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
   octx.fillStyle='#7fe3ff';octx.fillText(f+' Hz',4,y-3);});
- if(LG())for(let f=32.7;f<=hi;f*=2)if(f>=lo){const y=yf(f,lo,hi);octx.strokeStyle='rgba(255,255,255,.18)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#aaa';octx.fillText(noteName(f),W-34,y-3);}
+ if(LG())for(let f=16.35;f<=hi;f*=2)if(f>=lo){const y=yf(f,lo,hi);octx.strokeStyle='rgba(255,255,255,.18)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#aaa';octx.fillText(noteName(f),W-34,y-3);}
  if(mouse){
   const f=fy(mouse.y,lo,hi),y=mouse.y;
   octx.strokeStyle='rgba(255,255,255,.7)';octx.setLineDash([4,4]);octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.setLineDash([]);
@@ -371,8 +372,8 @@ $('mic').addEventListener('click',async()=>{
 
 // ===== 追加機能 =====
 const LG=()=>$('lg').checked;
-function fy(y,lo,hi){const t=1-y/(H-1);if(LG()){const a=Math.max(lo,30);return a*Math.pow(hi/a,t);}return lo+(hi-lo)*t;}
-function yf(f,lo,hi){let t;if(LG()){const a=Math.max(lo,30);t=Math.log(f/a)/Math.log(hi/a);}else t=(f-lo)/(hi-lo);return H-1-t*(H-1);}
+function fy(y,lo,hi){const t=1-y/(H-1);if(LG()){const a=Math.max(lo,10);return a*Math.pow(hi/a,t);}return lo+(hi-lo)*t;}
+function yf(f,lo,hi){let t;if(LG()){const a=Math.max(lo,10);t=Math.log(f/a)/Math.log(hi/a);}else t=(f-lo)/(hi-lo);return H-1-t*(H-1);}
 let plog=[],mt0=0,best=0,fq=0,ptx=0,ftx=0,fF=[],pu=0,lastN=0;
 const tn=()=>micNode&&$('src').value!=='video'?(performance.now()-mt0)/1000:v.currentTime;
 function dl(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
@@ -394,9 +395,9 @@ function drawFm(){
  const n=data.length,bh=ac.sampleRate/2/n,K=Math.min(n-1,Math.floor(20000/bh)),w=Math.max(1,Math.round(200/bh)),gain=+$('gain').value,rg=+$('range').value||90;
  const ps=new Float64Array(K+2);for(let i=0;i<=K;i++)ps[i+1]=ps[i]+(isFinite(data[i])?data[i]:-140);
  const sm=[];for(let i=0;i<=K;i++){const a=Math.max(0,i-w),b=Math.min(K,i+w);sm.push((ps[b+1]-ps[a])/(b-a+1));}
- const i0=Math.max(1,Math.ceil(20/bh)),X=f=>Math.log(f/20)/Math.log(1000)*1100,Y=d=>120*(1-Math.max(0,Math.min(1,(d+rg+gain)/rg)));
+ const i0=0,X=f=>Math.log(1+f/100)/Math.log(201)*1100,Y=d=>120*(1-Math.max(0,Math.min(1,(d+rg+gain)/rg)));
  fx.fillStyle='#000';fx.fillRect(0,0,1100,120);fx.lineWidth=1;fx.font='11px sans-serif';
- [20,50,100,200,500,1000,2000,5000,10000,20000].forEach(f=>{const x=X(f);fx.fillStyle='#222';fx.fillRect(Math.min(x,1099),0,1,120);fx.fillStyle='#777';fx.fillText(f>=1000?f/1000+'k':f,Math.min(x+2,1070),118);});
+ [0,100,200,500,1000,2000,5000,10000,20000].forEach(f=>{const x=X(f);fx.fillStyle='#222';fx.fillRect(Math.min(x,1099),0,1,120);fx.fillStyle='#777';fx.fillText(f>=1000?f/1000+'k':f,Math.min(x+2,1070),118);});
  fx.strokeStyle='#557';fx.beginPath();for(let i=i0;i<=K;i++){const y=Y(isFinite(data[i])?data[i]:-140),x=X(i*bh);i>i0?fx.lineTo(x,y):fx.moveTo(x,y);}fx.stroke();
  fx.strokeStyle=YE;fx.lineWidth=2;fx.beginPath();for(let i=i0;i<=K;i++){const x=X(i*bh),y=Y(sm[i]);i>i0?fx.lineTo(x,y):fx.moveTo(x,y);}fx.stroke();
  const mean=sm.reduce((a,b)=>a+b)/sm.length,F=[];
@@ -633,7 +634,7 @@ function vow(F){
 }
 vow([],0);
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
