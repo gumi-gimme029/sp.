@@ -603,7 +603,7 @@ $('bake').addEventListener('click',async()=>{
  if(!v.src){$('msg').textContent='先にファイルを読み込んでください';return;}
  try{
   setup();await ac.resume();
-  const bw=1280,vh=v.videoWidth?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:0,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?124+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;
+  const bw=1280,hasV=!!v.videoWidth,vh=hasV?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:720,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?124+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;
   const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();srcNode.connect(dst);
   const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
   const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
@@ -613,7 +613,7 @@ $('bake').addEventListener('click',async()=>{
   r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{srcNode.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';dl(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
   let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0;
   const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
-   g.fillStyle='#000';g.fillRect(0,0,bw,vh+bh);if(vh)g.drawImage(v,0,0,bw,vh);
+   g.fillStyle='#000';g.fillRect(0,0,bw,vh+bh+ph);if(hasV)g.drawImage(v,0,0,bw,vh);else{g.fillStyle='#00b140';g.fillRect(0,0,bw,vh);}
    g.drawImage(sp,0,vh,bw,bh);g.drawImage(ov,0,vh,bw,bh);
    g.drawImage($('kb'),0,vh+bh+4,bw,110);g.font='15px sans-serif';
    M.forEach((x,i)=>{const y=vh+bh+144+i*22;g.fillStyle='hsl('+th(x.ty)+',70%,60%)';g.fillRect(16,y-11,12,12);g.fillStyle='#fff';g.fillText('【'+x.ty+'】 '+nc(x.lo)+' 〜 '+nc(x.hi)+' ['+hn(x.lo)+'〜'+hn(x.hi)+'] ('+mf(x.lo).toFixed(1)+'〜'+mf(x.hi).toFixed(1)+' Hz)',36,y);});
