@@ -95,6 +95,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
 <label>途切れ許容(秒)<input type="number" id="hgap" value="0.3" min="0" step="0.1"></label>
 <label>声域に登録できる揺れの上限(半音)<input type="number" id="rmax" value="3" min="0.5" step="0.5"></label></div>
+<h3>動画の書き出し</h3><div class="set"><label>字幕に「→」で出す音の変化の上限(半音)<input type="number" id="clim" value="12" min="2" max="120"></label></div>
 <div style="margin-top:12px"><button id="sreset">設定を初期値に戻す</button></div></details>
 </main>
 <script>
@@ -622,7 +623,7 @@ $('bake').addEventListener('click',async()=>{
   const en=()=>{if(bk===r)r.stop();};
   r.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
   r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{srcNode.disconnect(dst);}catch(e){}try{if(micNode)micNode.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';showRv(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
-  let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0;
+  const capLim=+$('clim').value||12;let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0;
   const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
    if(micMode&&!micNode&&bk===r){r.stop();return;}
    g.fillStyle='#000';g.fillRect(0,0,bw,vh+bh+ph);if(hasV)g.drawImage(v,0,0,bw,vh);else{g.fillStyle='#00b140';g.fillRect(0,0,bw,vh);}
@@ -634,7 +635,7 @@ $('bake').addEventListener('click',async()=>{
     lastSeen=nw;const ms=[];for(let i=plog.length-1;i>=0&&plog[i][0]>=nw-.3&&ms.length<40;i--)ms.push(plog[i][1]);
     ms.sort((a,b)=>a-b);const cm=ms[ms.length>>1],r=Math.round(cm);
     if(r!==cd){cd=r;cdT=nw;}
-    if(sn==null)sn=r;else if(r!==sn&&nw-cdT>=.25){if(Math.abs(r-sn)>=2){trF=sn;trT=nw;}sn=r;}
+    if(sn==null)sn=r;else if(r!==sn&&nw-cdT>=.25){const dj=Math.abs(r-sn);if(dj>=2&&dj<=capLim){trF=sn;trT=nw;}else if(dj>capLim)trF=null;sn=r;}
     const tr=trF!=null&&nw-trT<1.8,t=hn(sn),f=mf(cm),t2=noteName(f)+'  '+f.toFixed(0)+' Hz';
     g.font='700 64px sans-serif';g.lineWidth=8;g.strokeStyle='#000';g.fillStyle=CY;
     let y=76;if(tr){const a=hn(trF)+'→';g.strokeText(a,24,y);g.fillText(a,24,y);y+=68;}
@@ -695,7 +696,7 @@ function vow(F){
 }
 vow([],0);
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
