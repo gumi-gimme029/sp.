@@ -40,7 +40,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div id="drop" class="card">動画・音声ファイル（wav・mp3・flac・m4aなど）をここにドロップ、または
 <input type="file" id="file" accept="video/*,audio/*,.wav,.wave,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.aif,.aiff,.aifc,.weba,.wma,.mka,.mp4,.mov,.m4v,.webm,.mkv"></div>
 <div class="card"><video id="v" controls playsinline></video></div>
-<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="rty"></select><input type="text" id="rcu" placeholder="種類名を入力" style="display:none;width:10em"><button id="rreg" disabled>この基音を声域に登録</button></div><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
+<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="rty"></select><input type="text" id="rcu" placeholder="種類名を入力" style="display:none;width:10em"><button id="rreg" disabled>この基音を声域に登録</button><small id="rwhy" style="color:#e5484d"></small></div><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
 <div class="card stage">
 <canvas id="sp" width="1100" height="320"></canvas>
 <canvas id="ov" width="1100" height="320"></canvas>
@@ -93,7 +93,8 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>しきい値(dB)<input type="number" id="pth" value="20" min="3"></label>
 <label>選び方<select id="pmode"><option value="spl">音圧高い方優先</option><option value="hi">高い方優先</option><option value="lo">低い方優先</option></select></label>
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
-<label>途切れ許容(秒)<input type="number" id="hgap" value="0.3" min="0" step="0.1"></label></div>
+<label>途切れ許容(秒)<input type="number" id="hgap" value="0.3" min="0" step="0.1"></label>
+<label>声域に登録できる揺れの上限(半音)<input type="number" id="rmax" value="3" min="0.5" step="0.5"></label></div>
 <div style="margin-top:12px"><button id="sreset">設定を初期値に戻す</button></div></details>
 </main>
 <script>
@@ -250,7 +251,7 @@ ov.addEventListener('click',e=>{
  const all=segs.concat(cur?[cur]:[],cand?[cand]:[]);
  let hit=null,bd=1e9;
  for(const s of all){const d=col<s.c0?s.c0-col:col>s.c1?col-s.c1:0;if(d<=pad&&d<bd){bd=d;hit=s;}}
- if(!hit){paintSel(null);$('rreg').disabled=true;$('hold').textContent='その位置に基音は検出されていません';return;}
+ if(!hit){paintSel(null);$('rreg').disabled=true;$('rwhy').textContent='';$('hold').textContent='その位置に基音は検出されていません';return;}
  paintSel(hit);
  const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);
  $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm);analyze(hit);
@@ -495,7 +496,12 @@ RG.forEach(g=>{const og=document.createElement('optgroup');og.label=g[0];g[1].fo
 {const oo=document.createElement('option');oo.value='__other';oo.textContent='その他（自分で入力）';$('rty').appendChild(oo);}
 $('rty').value='地声';
 const gty=()=>$('rty').value==='__other'?($('rcu').value.trim()||'その他'):$('rty').value;
-function rbtn(q){q=q||selSeg;$('rreg').disabled=!q||q.t1-q.t0<.3||!!(q.regs&&q.regs[gty()]);}
+const rlim=()=>+$('rmax').value||3;
+function segRange(q){const ms=q.pts.map(x=>x.m).sort((a,b)=>a-b);if(ms.length>=8)return[ms[Math.floor(ms.length*.05)],ms[Math.ceil(ms.length*.95)-1]];const a=q.sum/q.n;return[a,a];}
+function rbtn(q){q=q||selSeg;let why='',bad=false;
+ if(q&&q.t1-q.t0>=.3){const [a,b]=segRange(q),w=b-a;if(w>rlim()){bad=true;why='音程が揺れすぎています（幅 '+w.toFixed(1)+'半音 / 上限 '+rlim()+'）';}}
+ $('rreg').disabled=!q||q.t1-q.t0<.3||bad||!!(q.regs&&q.regs[gty()]);$('rwhy').textContent=why;}
+$('rmax').addEventListener('input',()=>rbtn());
 $('rty').addEventListener('change',()=>{$('rcu').style.display=$('rty').value==='__other'?'':'none';rbtn();});
 $('rcu').addEventListener('input',()=>rbtn());
 function merged(){const g={},o=[];rl.forEach(x=>{const t=x.ty||'未分類';(g[t]=g[t]||[]).push(x);});
@@ -508,8 +514,7 @@ function drawRg(){
  if(!M.length){$('rg').textContent='声域 ―（基音を選択し、種類を選んで「声域に登録」を押すと追加されます）';return;}
  $('rg').textContent='声域 '+M.length+'区間（登録 '+rl.length+'件）\n'+M.map(x=>'【'+x.ty+'】'+nc(x.lo)+'〜'+nc(x.hi)+' ['+hn(x.lo)+'〜'+hn(x.hi)+'] ('+mf(x.lo).toFixed(1)+'〜'+mf(x.hi).toFixed(1)+'Hz)　幅 '+(x.hi-x.lo).toFixed(1)+'半音').join('\n');}
 $('rreg').addEventListener('click',()=>{const ty=gty();if(!selSeg||(selSeg.regs&&selSeg.regs[ty]))return;const T=selSeg.t1-selSeg.t0;if(T<.3)return;
- const ms=selSeg.pts.map(q=>q.m).sort((a,b)=>a-b);let lo,hi;
- if(ms.length>=8){lo=ms[Math.floor(ms.length*.05)];hi=ms[Math.ceil(ms.length*.95)-1];}else lo=hi=selSeg.sum/selSeg.n;
+ const [lo,hi]=segRange(selSeg);if(hi-lo>rlim())return;
  (selSeg.regs=selSeg.regs||{})[ty]=true;const e={lo,hi,hold:T,ty};rl.push(e);rseg.set(e,selSeg);rsave();rbtn();drawRg();});
 $('rund').addEventListener('click',()=>{const e=rl.pop();if(!e)return;const q=rseg.get(e);if(q&&q.regs)delete q.regs[e.ty];rsave();rbtn();drawRg();});
 $('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.regs=null);rbtn();drawRg();});
@@ -690,7 +695,7 @@ function vow(F){
 }
 vow([],0);
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
