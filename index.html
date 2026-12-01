@@ -54,6 +54,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <button id="png">PNG保存</button><button id="midi">MIDI保存</button><button id="bake">動画に焼き込み書き出し</button>
 <span id="msg" style="color:#e5484d;font-size:13px;flex-basis:100%"></span>
 </div>
+<div class="card" id="rvw" style="display:none"><div class="set"><b>書き出した動画</b><button id="rvs">保存</button><button id="rvc">閉じる</button></div><video id="rv" controls playsinline style="width:100%;max-height:60vh"></video></div>
 <div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><i id="lrg" style="position:absolute;top:12px;height:80px;display:none;background:rgba(110,160,255,.3);pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small><div style="margin-top:4px"><button id="la">A地点</button> <button id="lb">B地点</button> <button id="lc">ループ解除</button> <small id="lt">ループなし</small></div></div>
 <div class="card">
 <div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
@@ -597,22 +598,28 @@ $('hcsv').addEventListener('click',()=>{const a=hget();dl(new Blob(['\ufeff日�
 $('hclr').addEventListener('click',()=>{if(confirm('履歴を消去しますか？')){hset([]);drawHs();}});
 drawHs();
 // ===== 動画に基音ラインを焼き込み書き出し(実時間で再生しながら録画) =====
+let rvU=null,rvB=null,rvN='';
+function showRv(b,n){if(rvU)URL.revokeObjectURL(rvU);rvB=b;rvN=n;rvU=URL.createObjectURL(b);const x=$('rv');x.src=rvU;$('rvw').style.display='';x.play().catch(()=>{});$('rvw').scrollIntoView({behavior:'smooth',block:'nearest'});}
+$('rvs').addEventListener('click',()=>{if(rvB)dl(rvB,rvN);});
+$('rvc').addEventListener('click',()=>{$('rv').pause();$('rvw').style.display='none';});
 let bk=null;
 $('bake').addEventListener('click',async()=>{
  if(bk){bk.stop();return;}
- if(!v.src){$('msg').textContent='先にファイルを読み込んでください';return;}
+ const micMode=!!micNode&&($('src').value==='mic'||!v.src);
+ if(!v.src&&!micMode){$('msg').textContent='ファイルを読み込むか、マイクを開始してください';return;}
  try{
   setup();await ac.resume();
-  const bw=1280,hasV=!!v.videoWidth,vh=hasV?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:720,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?124+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;
-  const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();srcNode.connect(dst);
+  const bw=1280,hasV=!!v.videoWidth&&!micMode,vh=hasV?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:720,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?124+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;
+  const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();if(!micMode&&v.src&&$('src').value!=='mic')srcNode.connect(dst);if(micNode&&$('src').value!=='video')micNode.connect(dst);
   const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
   const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
   const r=new MediaRecorder(st,mt?{mimeType:mt}:{}),ch=[];let alive=true;
   const en=()=>{if(bk===r)r.stop();};
   r.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
-  r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{srcNode.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';dl(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
+  r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{srcNode.disconnect(dst);}catch(e){}try{if(micNode)micNode.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';showRv(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
   let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0;
   const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
+   if(micMode&&!micNode&&bk===r){r.stop();return;}
    g.fillStyle='#000';g.fillRect(0,0,bw,vh+bh+ph);if(hasV)g.drawImage(v,0,0,bw,vh);else{g.fillStyle='#00b140';g.fillRect(0,0,bw,vh);}
    g.drawImage(sp,0,vh,bw,bh);g.drawImage(ov,0,vh,bw,bh);
    g.drawImage($('kb'),0,vh+bh+4,bw,110);g.font='15px sans-serif';
@@ -629,7 +636,8 @@ $('bake').addEventListener('click',async()=>{
     g.strokeText(t,24,y);g.fillText(t,24,y);
     g.font='700 28px sans-serif';g.lineWidth=5;g.strokeText(t2,28,y+40);g.fillText(t2,28,y+40);
    }else if(nw-lastSeen>1.5)sn=null;};
-  bk=r;$('bake').textContent='書き出し中…（クリックで中止して保存）';
+  bk=r;$('bake').textContent='書き出し中…（クリックで停止して再生）';
+  if(micMode){clear();plog=[];lvl=[];mt0=performance.now();r.start(1000);draw();return;}
   $('rate').value='1';v.playbackRate=1;
   if(v.currentTime>.01)await new Promise(res=>{v.addEventListener('seeked',res,{once:true});v.currentTime=0;});
   clear();plog=[];lvl=[];v.addEventListener('ended',en);
