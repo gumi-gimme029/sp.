@@ -36,7 +36,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 </head>
 <body>
 <main>
-<h1>動画付きスペクトログラムビューア</h1>
+<h1>動画付きスペクトログラムビューア <small id="pv" style="font-size:13px;font-weight:400;opacity:.7;white-space:nowrap" title="このページの閲覧数">閲覧数 ―</small></h1>
 <div id="drop" class="card">動画・音声ファイル（wav・mp3・flac・m4aなど）をここにドロップ、または
 <input type="file" id="file" accept="video/*,audio/*,.wav,.wave,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.aif,.aiff,.aifc,.weba,.wma,.mka,.mp4,.mov,.m4v,.webm,.mkv"></div>
 <div class="card"><video id="v" controls playsinline></video></div>
@@ -677,6 +677,18 @@ $('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch
 v.addEventListener('error',()=>{$('msg').textContent='このファイルは再生できません（形式がブラウザ非対応の可能性があります）';});
 v.addEventListener('loadedmetadata',()=>{$('msg').textContent='';});
 $('rty').dispatchEvent(new Event('change'));
+// ページ閲覧数（counterapi.dev）。公開ページ以外では数えず、表示だけ行う
+(async()=>{
+ try{
+  const own=location.hostname==='gumi-gimme029.github.io';let c=false;
+  try{c=!!sessionStorage.getItem('spec_pv');}catch(e){}
+  const r=await fetch('https://api.counterapi.dev/v1/gumi-gimme029-sp/views'+(own&&!c?'/up':''));
+  const d=await r.json(),n=d.count!=null?d.count:d.value!=null?d.value:d.data&&d.data.up_count;
+  if(n==null)throw 0;
+  if(own&&!c){try{sessionStorage.setItem('spec_pv','1');}catch(e){}}
+  $('pv').textContent='閲覧数 '+Number(n).toLocaleString('ja-JP');
+ }catch(e){$('pv').textContent='';}
+})();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 drawOv();
 </script>
