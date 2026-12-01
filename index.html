@@ -677,17 +677,27 @@ $('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch
 v.addEventListener('error',()=>{$('msg').textContent='このファイルは再生できません（形式がブラウザ非対応の可能性があります）';});
 v.addEventListener('loadedmetadata',()=>{$('msg').textContent='';});
 $('rty').dispatchEvent(new Event('change'));
-// ページ閲覧数（counterapi.dev）。公開ページ以外では数えず、表示だけ行う
+// ページ閲覧数（無料カウンターを順に試す。公開ページ以外では数えず表示だけ）
 (async()=>{
- try{
-  const own=location.hostname==='gumi-gimme029.github.io';let c=false;
-  try{c=!!sessionStorage.getItem('spec_pv');}catch(e){}
-  const r=await fetch('https://api.counterapi.dev/v1/gumi-gimme029-sp/views'+(own&&!c?'/up':''));
-  const d=await r.json(),n=d.count!=null?d.count:d.value!=null?d.value:d.data&&d.data.up_count;
-  if(n==null)throw 0;
-  if(own&&!c){try{sessionStorage.setItem('spec_pv','1');}catch(e){}}
-  $('pv').textContent='閲覧数 '+Number(n).toLocaleString('ja-JP');
- }catch(e){$('pv').textContent='';}
+ const own=location.hostname==='gumi-gimme029.github.io';let c=false;
+ try{c=!!sessionStorage.getItem('spec_pv');}catch(e){}
+ const inc=own&&!c;
+ const P=[
+  [()=>'https://abacus.jasoncameron.dev/'+(inc?'hit':'get')+'/gumi-gimme029/sp',d=>d.value],
+  [()=>'https://api.counterapi.dev/v1/gumi-gimme029-sp/views'+(inc?'/up':''),d=>d.count!=null?d.count:d.data&&d.data.up_count],
+  [()=>'https://countapi.mileshilliard.com/api/v1/'+(inc?'hit':'get')+'/gumi-gimme029-sp',d=>d.value]];
+ const errs=[];
+ for(const [url,get] of P){
+  try{
+   const ab=new AbortController(),t=setTimeout(()=>ab.abort(),5000);
+   const r=await fetch(url(),{signal:ab.signal});clearTimeout(t);
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   const n=Number(get(await r.json()));if(!isFinite(n))throw new Error('値なし');
+   if(inc){try{sessionStorage.setItem('spec_pv','1');}catch(e){}}
+   $('pv').textContent='閲覧数 '+n.toLocaleString('ja-JP');$('pv').title='このページの閲覧数';return;
+  }catch(e){errs.push(new URL(url()).host+': '+(e.message||e.name));}
+ }
+ $('pv').textContent='閲覧数 取得不可';$('pv').title=errs.join('\n');console.warn('閲覧数の取得に失敗',errs);
 })();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 drawOv();
