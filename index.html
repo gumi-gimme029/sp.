@@ -55,9 +55,9 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <span id="msg" style="color:#e5484d;font-size:13px;flex-basis:100%"></span>
 </div>
 <div class="card" id="rvw" style="display:none"><div class="set"><b>書き出した動画</b><button id="rvs">保存</button><button id="rvc">閉じる</button></div><video id="rv" controls playsinline style="width:100%;max-height:60vh"></video></div>
-<div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><i id="lrg" style="position:absolute;top:12px;height:80px;display:none;background:rgba(110,160,255,.3);pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small><div style="margin-top:4px"><button id="la">A地点</button> <button id="lb">B地点</button> <button id="lc">ループ解除</button> <small id="lt">ループなし</small></div></div>
+<div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><i id="lrg" style="position:absolute;top:12px;height:80px;display:none;background:rgba(110,160,255,.3);pointer-events:none"></i><i id="trg" style="position:absolute;top:12px;height:80px;display:none;pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small><div style="margin-top:4px"><button id="la">A地点</button> <button id="lb">B地点</button> <button id="lc">ループ解除</button> <small id="lt">ループなし</small></div></div>
 <div class="card">
-<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button></div>
+<div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button><button data-p="p_tr">トリム・編集</button></div>
 <div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜20kHz）。MIDI保存で書き出せます</small></div>
 <div id="p_fm" class="pane" style="display:none"><canvas id="fs" width="1100" height="120" style="height:120px"></canvas><div id="ft" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin-top:4px;opacity:.35">F1     ― Hz   F2     ― Hz   F3     ― Hz
 F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域は直線、高域は対数の軸）、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
@@ -76,6 +76,24 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <span id="rst">未録音</span>　<button id="rplay">ここまでを聞く</button>　<a id="rdl" download style="display:none">録音を保存</a>
 <audio id="ra" controls style="width:100%;margin-top:6px"></audio>
 <small>※スピーカーで再生するとマイクに入り込みます。聞くときは録音を止めるかイヤホンを使ってください</small></div>
+<div id="p_tr" class="pane" style="display:none">
+<div class="set"><label>開始(秒)<input type="number" id="trs0" value="0" min="0" step="0.01"></label><button id="trs">現在位置を開始に</button>
+<label>終了(秒)<input type="number" id="tre0" value="0" min="0" step="0.01"></label><button id="tre">現在位置を終了に</button>
+<button id="trab">A・Bループから取り込む</button><button id="trall">全体に戻す</button></div>
+<div class="set" style="margin-top:8px"><label>編集の種類<select id="trmode"><option value="trim">この範囲だけ残す（トリム）</option><option value="cut">この範囲を削除してつなぐ（カット）</option></select></label>
+<label>フェードイン(秒)<input type="number" id="trfi" value="0" min="0" step="0.1"></label>
+<label>フェードアウト(秒)<input type="number" id="trfo" value="0" min="0" step="0.1"></label>
+<label>音量(dB)<input type="number" id="trdb" value="0" step="1"></label>
+<label>速度(倍)<select id="trspd"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label></div>
+<div class="set" style="margin-top:8px"><label><input type="checkbox" id="trnorm">音量を揃える（最大を−1dBに）</label>
+<label><input type="checkbox" id="trmono">モノラルにする（WAVのみ）</label>
+<label><input type="checkbox" id="trrev">逆再生（WAVのみ）</label>
+<label><input type="checkbox" id="trsil">無音を詰める（WAVのみ）</label>
+<label>無音のしきい値(dB)<input type="number" id="trsth" value="-50" min="-90" max="-10"></label></div>
+<div class="set" style="margin-top:8px"><button id="trpv">範囲を試聴</button><button id="trck">加工結果を試聴</button><button id="trwav">音声をWAV保存</button><button id="trvid">動画として保存（実時間）</button><button id="trsplit">現在位置で2つに分割（WAV）</button></div>
+<div id="trinfo" style="margin-top:8px;font-size:14px">ファイルを読み込むと使えます</div>
+<audio id="tra" controls style="width:100%;margin-top:6px;display:none"></audio>
+<small>範囲は全体像の帯に緑（残す）／赤（削除）で表示されます。速度を変えると音の高さも変わります。動画の保存は再生しながら録画するため元の長さ分かかり、タブを閉じたり隠したりしないでください。音声だけのWAV保存は一瞬で終わります（元ファイルが動画でも音声のみ出力）。</small></div>
 </div>
 <details class="card"><summary>詳細設定</summary>
 <h3>表示</h3><div class="set">
@@ -310,7 +328,7 @@ let url;
 function load(f){
  if(!f)return;
  if(url)URL.revokeObjectURL(url);
- url=URL.createObjectURL(f);v.src=url;clear();setup();plog=[];lvl=[];overview(f);
+ url=URL.createObjectURL(f);fbase=f.name.replace(/\.[^.]+$/,'');v.src=url;clear();setup();plog=[];lvl=[];overview(f);
  v.play().catch(()=>{});
 }
 $('file').addEventListener('change',e=>load(e.target.files[0]));
@@ -414,9 +432,9 @@ function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j
  for(let l=2;l<=n;l<<=1){const a=-2*Math.PI/l,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=l){let cr=1,ci=0;for(let j=0;j<l/2;j++){const u=i+j,w=u+l/2,tr=re[w]*cr-im[w]*ci,ti=re[w]*ci+im[w]*cr;re[w]=re[u]-tr;im[w]=im[u]-ti;re[u]+=tr;im[u]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}}
 const ovw=$('ovw'),ox=ovw.getContext('2d');
 async function overview(f){
- ox.fillStyle='#000';ox.fillRect(0,0,1100,80);$('ovt').textContent='全体を解析中…';
+ ox.fillStyle='#000';ox.fillRect(0,0,1100,80);abuf=null;$('ovt').textContent='全体を解析中…';
  try{
-  const b=await new OfflineAudioContext(1,1,44100).decodeAudioData(await f.arrayBuffer());
+  const b=await new OfflineAudioContext(1,1,48000).decodeAudioData(await f.arrayBuffer());abuf=b;
   const d=b.getChannelData(0),sr=b.sampleRate,N=2048,hiF=Math.min(+$('fmax').value||8000,sr/2),gain=+$('gain').value,rg=+$('range').value||90;
   const img=ox.createImageData(1100,80),re=new Float64Array(N),im=new Float64Array(N);
   for(let x=0;x<1100;x++){
@@ -465,7 +483,7 @@ $('midi').addEventListener('click',()=>{
 });
 // PNG保存
 $('png').addEventListener('click',()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(sp,0,0);x.drawImage(ov,0,0);c.toBlob(b=>dl(b,'spectrogram.png'));});
-document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_tg','p_vw','p_lv','p_hs','p_rc'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));['p_pr','p_fm','p_tg','p_vw','p_lv','p_hs','p_rc','p_tr'].forEach(id=>$(id).style.display=id===b.dataset.p?'':'none');}));
 
 // ===== 音量 =====
 let lvl=[],ltx=0;const lx=$('lv').getContext('2d'),mf=m=>440*Math.pow(2,(m-69)/12);
@@ -695,8 +713,141 @@ function vow(F){
  vx.textAlign='start';vx.textBaseline='alphabetic';
 }
 vow([],0);
+// ===== トリム・編集 =====
+let abuf=null,fbase='',trPrev=false,trRec=null,trAu=null;
+const trv=id=>{const x=parseFloat($(id).value);return isFinite(x)?x:0;};
+const trCut=()=>$('trmode').value==='cut',trSpd=()=>+$('trspd').value||1;
+function trRange(){const d=isFinite(v.duration)&&v.duration>0?v.duration:(abuf?abuf.duration:0);let s=Math.max(0,trv('trs0')),e=trv('tre0');if(!(e>0)||e>d)e=d;if(s>e){const t=s;s=e;e=t;}return[s,e,d];}
+function trSegs(){const [s,e,d]=trRange();return trCut()?[[0,s],[e,d]].filter(x=>x[1]-x[0]>.005):[[s,e]];}
+function trInfo(){
+ const [s,e,d]=trRange(),k=trSegs().reduce((a,x)=>a+x[1]-x[0],0),r=$('trg');
+ $('trinfo').textContent=d?'元 '+d.toFixed(2)+' 秒　範囲 '+s.toFixed(2)+'〜'+e.toFixed(2)+' 秒　→　出力 約 '+(k/trSpd()).toFixed(2)+' 秒'+(trCut()?'（範囲を削除）':'（範囲だけ残す）'):'ファイルを読み込むと使えます';
+ if(!d||(s<=0&&e>=d)){r.style.display='none';return;}
+ r.style.display='';r.style.background=trCut()?'rgba(229,72,77,.38)':'rgba(48,164,108,.4)';
+ r.style.left='calc(12px + (100% - 24px)*'+(s/d)+')';r.style.width='calc((100% - 24px)*'+((e-s)/d)+')';
+}
+$('trs').addEventListener('click',()=>{$('trs0').value=v.currentTime.toFixed(2);trInfo();});
+$('tre').addEventListener('click',()=>{$('tre0').value=v.currentTime.toFixed(2);trInfo();});
+$('trab').addEventListener('click',()=>{if(la==null||lbT==null){$('msg').textContent='先にA地点とB地点を設定してください';return;}$('msg').textContent='';$('trs0').value=la.toFixed(2);$('tre0').value=lbT.toFixed(2);trInfo();});
+$('trall').addEventListener('click',()=>{$('trs0').value=0;$('tre0').value=(isFinite(v.duration)?v.duration:0).toFixed(2);trInfo();});
+['trs0','tre0','trmode','trspd'].forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,trInfo)));
+v.addEventListener('loadedmetadata',()=>{if(isFinite(v.duration)){$('trs0').value=0;$('tre0').value=v.duration.toFixed(2);}trInfo();});
+setInterval(trInfo,300);
+// 再生位置が範囲の終わりに来たか（カット時は削除範囲を飛ばす）
+function trStep(){
+ const [s,e,d]=trRange(),t=v.currentTime;
+ if(trCut()){if(t>=s&&t<e){if(e>=d-.05)return true;lj=true;v.currentTime=e;return false;}return v.ended||t>=d-.05;}
+ return v.ended||t>=e-.02;
+}
+setInterval(()=>{if(!trPrev)return;if(trStep()){trPrev=false;v.pause();$('trpv').textContent='範囲を試聴';}},30);
+$('trpv').addEventListener('click',()=>{
+ if(trPrev){trPrev=false;v.pause();$('trpv').textContent='範囲を試聴';return;}
+ if(!v.src){$('msg').textContent='ファイルを読み込んでください';return;}
+ $('msg').textContent='';
+ const [s]=trRange();v.playbackRate=+$('rate').value;v.currentTime=trCut()?Math.max(0,s-2):s;
+ trPrev=true;$('trpv').textContent='試聴を止める';v.play().catch(()=>{});
+});
+function trPeak(){if(!abuf)return 0;const sr=abuf.sampleRate;let p=0;
+ for(const [a,b] of trSegs())for(let c=0;c<abuf.numberOfChannels;c++){const d=abuf.getChannelData(c),i1=Math.min(d.length,Math.floor(b*sr));for(let i=Math.floor(a*sr);i<i1;i++){const x=Math.abs(d[i]);if(x>p)p=x;}}
+ return p;}
+const trGain=pk=>(($('trnorm').checked&&pk>0)?.891/pk:1)*Math.pow(10,trv('trdb')/20);
+// 無音を詰める（0.4秒以上の無音を0.15秒に短縮）
+function trSilence(chs,sr){
+ const n=chs[0].length,w=Math.max(1,Math.round(sr*.02)),thr=Math.pow(10,(trv('trsth')||-50)/20),nw=Math.ceil(n/w),sil=new Uint8Array(nw);
+ for(let k=0;k<nw;k++){let e=0,cnt=0;const a=k*w,b=Math.min(n,a+w);for(const c of chs)for(let i=a;i<b;i++){e+=c[i]*c[i];cnt++;}sil[k]=Math.sqrt(e/Math.max(1,cnt))<thr?1:0;}
+ const minRun=Math.round(.4/.02),keepN=Math.round(.15/.02),keep=new Uint8Array(nw);
+ for(let k=0;k<nw;){if(!sil[k]){keep[k]=1;k++;continue;}let j=k;while(j<nw&&sil[j])j++;const L=j-k;for(let q=k;q<j;q++)if(L<minRun||q-k<keepN)keep[q]=1;k=j;}
+ let tot=0;for(let k=0;k<nw;k++)if(keep[k])tot+=Math.min(n,(k+1)*w)-k*w;
+ return chs.map(c=>{const o=new Float32Array(tot);let p=0;for(let k=0;k<nw;k++)if(keep[k]){const a=k*w,b=Math.min(n,a+w);o.set(c.subarray(a,b),p);p+=b-a;}return o;});
+}
+// 音声の加工（切り出し→モノラル→無音詰め→逆再生→速度→音量→フェード）
+function trBuild(sg,plain){
+ if(!abuf)throw new Error('音声の全体解析がまだ終わっていないか、解析できませんでした');
+ const sr=abuf.sampleRate,nc=abuf.numberOfChannels,fd=Math.round(sr*.005);let chs=[];
+ for(let c=0;c<nc;c++){
+  const src=abuf.getChannelData(c),parts=sg.map(([a,b])=>src.subarray(Math.floor(a*sr),Math.min(src.length,Math.floor(b*sr))));
+  const n=parts.reduce((x,p)=>x+p.length,0),o=new Float32Array(n);let k=0;
+  parts.forEach((p,i)=>{o.set(p,k);if(parts.length>1)for(let j=0;j<fd&&j<p.length;j++){const w=j/fd;if(i>0)o[k+j]*=w;if(i<parts.length-1)o[k+p.length-1-j]*=w;}k+=p.length;});
+  chs.push(o);
+ }
+ if(!chs[0].length)throw new Error('出力が空になります（範囲を確認してください）');
+ if(plain)return{chs,sr};
+ if($('trmono').checked&&nc>1){const n=chs[0].length,m=new Float32Array(n);for(const c of chs)for(let i=0;i<n;i++)m[i]+=c[i]/nc;chs=[m];}
+ if($('trsil').checked)chs=trSilence(chs,sr);
+ if($('trrev').checked)chs.forEach(c=>c.reverse());
+ const sp=trSpd();
+ if(sp!==1)chs=chs.map(c=>{const n=Math.floor(c.length/sp),o=new Float32Array(n);for(let i=0;i<n;i++){const p=i*sp,j=Math.floor(p),f=p-j;o[i]=c[j]*(1-f)+(c[j+1]||0)*f;}return o;});
+ const n=chs[0].length;if(!n)throw new Error('出力が空になります（範囲を確認してください）');
+ const fi=Math.min(n,Math.round(Math.max(0,trv('trfi'))*sr)),fo=Math.min(n,Math.round(Math.max(0,trv('trfo'))*sr));
+ let pk=0;for(const c of chs)for(let i=0;i<n;i++){const x=Math.abs(c[i]);if(x>pk)pk=x;}
+ const g=trGain(pk);
+ for(const c of chs)for(let i=0;i<n;i++){let f=g;if(i<fi)f*=i/fi;if(i>=n-fo)f*=(n-1-i)/fo;c[i]*=f;}
+ return{chs,sr};
+}
+function wavBlob(chs,sr){
+ const nc=chs.length,n=chs[0].length,b=new ArrayBuffer(44+n*nc*2),dv=new DataView(b);
+ const ws=(o,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(o+i,s.charCodeAt(i));};
+ ws(0,'RIFF');dv.setUint32(4,36+n*nc*2,true);ws(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,nc,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*nc*2,true);dv.setUint16(32,nc*2,true);dv.setUint16(34,16,true);ws(36,'data');dv.setUint32(40,n*nc*2,true);
+ let o=44;for(let i=0;i<n;i++)for(let c=0;c<nc;c++){const x=Math.max(-1,Math.min(1,chs[c][i]));dv.setInt16(o,x<0?x*32768:x*32767,true);o+=2;}
+ return new Blob([b],{type:'audio/wav'});
+}
+const trName=s=>(fbase||'audio')+'-'+s;
+const trErr=(p,e)=>{$('msg').textContent=p+': '+(e.message||e.name);};
+$('trwav').addEventListener('click',()=>{try{$('msg').textContent='';const r=trBuild(trSegs());dl(wavBlob(r.chs,r.sr),trName('trim.wav'));}catch(e){trErr('書き出しできません',e);}});
+$('trck').addEventListener('click',()=>{try{
+ $('msg').textContent='';trPrev=false;$('trpv').textContent='範囲を試聴';v.pause();
+ const r=trBuild(trSegs()),b=wavBlob(r.chs,r.sr);if(trAu)URL.revokeObjectURL(trAu);trAu=URL.createObjectURL(b);
+ const a=$('tra');a.src=trAu;a.style.display='';a.play().catch(()=>{});
+}catch(e){trErr('加工できません',e);}});
+$('trsplit').addEventListener('click',()=>{try{
+ $('msg').textContent='';const d=trRange()[2],t=v.currentTime;
+ if(!abuf)throw new Error('音声の全体解析がまだ終わっていません');
+ if(t<=.05||t>=d-.05)throw new Error('分割する位置（現在の再生位置）が端に近すぎます');
+ const A=trBuild([[0,t]],true),B=trBuild([[t,d]],true);
+ dl(wavBlob(A.chs,A.sr),trName('1.wav'));setTimeout(()=>dl(wavBlob(B.chs,B.sr),trName('2.wav')),700);
+}catch(e){trErr('分割できません',e);}});
+// 動画のトリム（実時間で再生しながら録画。フェード・音量・速度・カットに対応）
+$('trvid').addEventListener('click',async()=>{
+ if(trRec){if(trRec.state==='recording')trRec.stop();return;}
+ const m=$('msg');m.textContent='';
+ if(bk){m.textContent='焼き込み書き出し中は使えません';return;}
+ if(!v.src){m.textContent='ファイルを読み込んでください';return;}
+ if(!v.videoWidth){m.textContent='映像のないファイルです。音声は「音声をWAV保存」で保存できます';return;}
+ if(!window.MediaRecorder){m.textContent='このブラウザは録画に対応していません';return;}
+ let fg=null,r=null,alive=false;const ch=[];
+ try{
+  setup();await ac.resume();trPrev=false;$('trpv').textContent='範囲を試聴';
+  const [s,e]=trRange(),cut=trCut(),sp=trSpd(),outLen=trSegs().reduce((a,x)=>a+x[1]-x[0],0)/sp,fi=Math.max(0,trv('trfi')),fo=Math.max(0,trv('trfo')),gv=trGain(trPeak());
+  const bw=Math.round(Math.min(1280,v.videoWidth)/2)*2,bh=Math.round(bw*v.videoHeight/v.videoWidth/2)*2;
+  const cv=document.createElement('canvas');cv.width=bw;cv.height=bh;const g=cv.getContext('2d');
+  const dst=ac.createMediaStreamDestination();fg=ac.createGain();fg.gain.value=gv;srcNode.connect(fg);fg.connect(dst);
+  const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
+  const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  r=new MediaRecorder(st,mt?{mimeType:mt}:{});
+  const rr=r,fgn=fg;
+  rr.ondataavailable=ev=>{if(ev.data.size)ch.push(ev.data);};
+  rr.onstop=()=>{alive=false;trRec=null;try{srcNode.disconnect(fgn);}catch(x){}v.pause();v.preservesPitch=v.webkitPreservesPitch=true;v.playbackRate=+$('rate').value;$('trvid').textContent='動画として保存（実時間）';
+   showRv(new Blob(ch,{type:rr.mimeType||'video/webm'}),trName('trim.'+(/mp4/.test(rr.mimeType)?'mp4':'webm')));};
+  const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
+   g.drawImage(v,0,0,bw,bh);
+   const t=v.currentTime,pos=Math.max(0,(cut?(t<s?t:t-(e-s)):t-s)/sp);
+   let f=1;if(fi>0)f=Math.min(f,pos/fi);if(fo>0)f=Math.min(f,(outLen-pos)/fo);f=Math.max(0,Math.min(1,f));
+   fgn.gain.value=gv*f;
+   if(f<1){g.fillStyle='rgba(0,0,0,'+(1-f)+')';g.fillRect(0,0,bw,bh);}
+   if(trStep()&&rr.state==='recording')rr.stop();};
+  trRec=rr;alive=true;$('trvid').textContent='書き出し中…（クリックで停止）';
+  v.pause();v.preservesPitch=v.webkitPreservesPitch=(sp===1);v.playbackRate=sp;
+  const st0=cut?0:s;
+  if(Math.abs(v.currentTime-st0)>.01)await new Promise(res=>{v.addEventListener('seeked',res,{once:true});v.currentTime=st0;});
+  rr.start(1000);draw();await v.play();
+ }catch(err){
+  alive=false;trRec=null;try{if(r&&r.state==='recording')r.stop();}catch(x){}try{if(fg)srcNode.disconnect(fg);}catch(x){}
+  v.preservesPitch=v.webkitPreservesPitch=true;v.playbackRate=+$('rate').value;
+  $('trvid').textContent='動画として保存（実時間）';m.textContent='書き出しできません: '+(err.message||err.name);
+ }
+});
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
