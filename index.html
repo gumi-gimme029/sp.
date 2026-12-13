@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>動画付きスペクトログラムビューア</title>
+<meta name="claude:search" content="動画や音声ファイルを読み込み、スペクトログラムと基音（ピッチ）をリアルタイム表示するブラウザ用ビューア。フォルマント、母音判定、声域の記録、ピアノロール、トリム編集ができる。ボーカル分析やボイストレーニング向け。暗い背景に配色付きの周波数グラフが並ぶ。">
 <style>
 :root{--bg:#f6f6f4;--fg:#1d1d1b;--card:#fff;--line:#d5d5d0;--ac:#2563eb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181a;--fg:#e8e8e6;--card:#222427;--line:#3a3d41;--ac:#6ea0ff}}
@@ -50,6 +51,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <label>解析する音声<select id="src"><option value="video">動画</option><option value="mic">マイク</option><option value="mix">動画＋マイク</option></select></label>
 <label>再生速度<select id="rate"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
 <label><input type="checkbox" id="lg">対数軸</label>
+<button id="fup">▲高域へ</button><button id="fdn">▼低域へ</button><button id="ffull">20〜22000Hz</button>
 <span style="flex:1"></span>
 <button id="png">PNG保存</button><button id="midi">MIDI保存</button><button id="bake">動画に焼き込み書き出し</button>
 <span id="msg" style="color:#e5484d;font-size:13px;flex-basis:100%"></span>
@@ -58,7 +60,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div class="card" style="position:relative"><canvas id="ovw" width="1100" height="80" style="height:80px;cursor:pointer"></canvas><i id="ph" style="position:absolute;top:12px;height:80px;width:2px;background:#fff;left:12px;pointer-events:none"></i><i id="lrg" style="position:absolute;top:12px;height:80px;display:none;background:rgba(110,160,255,.3);pointer-events:none"></i><i id="trg" style="position:absolute;top:12px;height:80px;display:none;pointer-events:none"></i><small id="ovt">全体像（クリックでシーク）</small><div style="margin-top:4px"><button id="la">A地点</button> <button id="lb">B地点</button> <button id="lc">ループ解除</button> <small id="lt">ループなし</small></div></div>
 <div class="card">
 <div id="tabs"><button class="on" data-p="p_pr">ピアノロール</button><button data-p="p_fm">フォルマント</button><button data-p="p_tg">ターゲット</button><button data-p="p_vw">母音</button><button data-p="p_lv">声域・音量</button><button data-p="p_hs">履歴</button><button data-p="p_rc">録音</button><button data-p="p_tr">トリム・編集</button></div>
-<div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜20kHz）。MIDI保存で書き出せます</small></div>
+<div id="p_pr" class="pane"><div id="prw" style="overflow:auto;max-height:240px"><canvas id="pr" width="1100" height="160" style="height:160px"></canvas></div><small>基音の軌跡（20Hz〜22000Hz）。縦にスクロールできます。MIDI保存で書き出せます</small></div>
 <div id="p_fm" class="pane" style="display:none"><canvas id="fs" width="1100" height="120" style="height:120px"></canvas><div id="ft" style="font:600 16px ui-monospace,Menlo,Consolas,monospace;white-space:pre;margin-top:4px;opacity:.35">F1     ― Hz   F2     ― Hz   F3     ― Hz
 F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域は直線、高域は対数の軸）、黄=包絡線。F1〜F6は200〜8000Hzから検出。薄い表示は直前の値</small></div>
 <div id="p_tg" class="pane" style="display:none">
@@ -107,7 +109,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label><input type="checkbox" id="note" checked>音名を表示</label></div>
 <h3>基音</h3><div class="set">
 <label><input type="checkbox" id="pitch" checked>基音を表示</label>
-<label>基音検出の下限(Hz)<input type="number" id="plo" value="30" min="5"><small>50Hz未満はFFTを16384以上に</small></label>
+<label>基音検出の下限(Hz)<input type="number" id="plo" value="20" min="5"><small>50Hz未満はFFTを16384以上に</small></label>
 <label>しきい値(dB)<input type="number" id="pth" value="20" min="3"></label>
 <label>選び方<select id="pmode"><option value="spl">音圧高い方優先</option><option value="hi">高い方優先</option><option value="lo">低い方優先</option></select></label>
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
@@ -240,7 +242,7 @@ function detectS(lo,hi){
  const th=+$('pth').value||20,mean=sum/(k1-k0+1);
  const pk=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
  const f0db=pk(f0/bh);
- for(let d=2;d<=4;d++){const g=f0/d;if(g<30)break;const gd=pk(g/bh);if(gd>mean+th&&gd>f0db-15)return 0;}
+ for(let d=2;d<=4;d++){const g=f0/d;if(g<20)break;const gd=pk(g/bh);if(gd>mean+th&&gd>f0db-15)return 0;}
  return f0;
 }
 // 基音の保持区間(幅・途切れ許容つき)
@@ -322,6 +324,25 @@ function drawOv(){
 ov.addEventListener('mousemove',e=>{const r=ov.getBoundingClientRect();mouse={x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};drawOv();});
 ov.addEventListener('mouseleave',()=>{mouse=null;drawOv();});
 ['marks','fmin','fmax','note','lg'].forEach(id=>$(id).addEventListener('input',()=>{drawOv();if(id!=='marks'&&id!=='note')clear();}));
+function panF(dir){
+ const [lo,hi,nyq]=range();let a,b;
+ if(LG()){
+  const l=Math.max(lo,10),k=Math.pow(hi/l,.15*dir);a=l*k;b=hi*k;
+  if(b>nyq){const q=nyq/b;a*=q;b=nyq;}
+  if(a<20){const q=20/a;a=20;b=Math.min(nyq,b*q);}
+ }else{
+  const st=(hi-lo)*.15*dir;a=lo+st;b=hi+st;
+  if(a<0){b-=a;a=0;}
+  if(b>nyq){a-=b-nyq;b=nyq;}
+  a=Math.max(0,a);
+ }
+ $('fmin').value=Math.round(a);$('fmax').value=Math.round(b);
+ ['fmin','fmax'].forEach(id=>$(id).dispatchEvent(new Event('input')));
+}
+ov.addEventListener('wheel',e=>{e.preventDefault();panF(e.deltaY<0?1:-1);},{passive:false});
+$('fup').addEventListener('click',()=>panF(1));
+$('fdn').addEventListener('click',()=>panF(-1));
+$('ffull').addEventListener('click',()=>{$('fmin').value=20;$('fmax').value=22000;['fmin','fmax'].forEach(id=>$(id).dispatchEvent(new Event('input')));});
 $('fft').addEventListener('change',applyFFT);
 // 再生ファイル
 let url;
@@ -458,7 +479,7 @@ const pr=$('pr');
 function drawPr(){
  const box=$('prw'),ns=notes(),PX=80,ROW=12,end=ns.length?Math.max(...ns.map(x=>x.e)):0;
  const atEnd=box.scrollLeft+box.clientWidth>=box.scrollWidth-20;
- const a=19,b=135,Hh=(b-a+1)*ROW,Wd=Math.max(box.clientWidth,Math.ceil(end*PX)+40);
+ const a=15,b=137,Hh=(b-a+1)*ROW,Wd=Math.max(box.clientWidth,Math.ceil(end*PX)+40);
  if(pr.width!==Wd)pr.width=Wd;if(pr.height!==Hh)pr.height=Hh;pr.style.width=Wd+'px';pr.style.height=Hh+'px';
  const c=pr.getContext('2d'),Y=m=>(b-m)*ROW;c.fillStyle='#000';c.fillRect(0,0,Wd,Hh);c.font='11px sans-serif';
  for(let m=a;m<=b;m++){const k=((m%12)+12)%12;if([1,3,6,8,10].includes(k)){c.fillStyle='#111';c.fillRect(0,Y(m),Wd,ROW);}if(k===0){c.fillStyle='#333';c.fillRect(0,Y(m)+ROW-1,Wd,1);}}
