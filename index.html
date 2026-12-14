@@ -107,6 +107,9 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label><input type="checkbox" id="note" checked>音名を表示</label></div>
 <h3>基音</h3><div class="set">
 <label>表示する候補数<input type="number" id="ncand" value="3" min="1" max="8"></label>
+<label>基音の太さ(px)<input type="number" id="pwid" value="3" min="1" max="6"></label>
+<label>基音の濃さ(%)<input type="number" id="palp" value="100" min="10" max="100" step="10"></label>
+<label>候補の濃さ(%)<input type="number" id="calp" value="50" min="10" max="100" step="10"></label>
 <label><input type="checkbox" id="pitch" checked>基音を表示</label>
 <label>基音検出の下限(Hz)<input type="number" id="plo" value="30" min="5"><small>50Hz未満はFFTを16384以上に</small></label>
 <label>しきい値(dB)<input type="number" id="pth" value="20" min="0"></label>
@@ -274,7 +277,8 @@ function track(m,now){
  while(segs.length&&segs[0].c1<scrollX-W-50)segs.shift();
  return r;
 }
-function paint(s,col){sctx.fillStyle=col;for(const q of s.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w)sctx.fillRect(x,q.y,q.w,3);}}
+const alp=id=>Math.max(.1,Math.min(1,(+$(id).value||100)/100)),pwd=()=>Math.max(1,Math.min(6,Math.round(+$('pwid').value||3)));
+function paint(s,col){sctx.fillStyle=col;sctx.globalAlpha=col===YE?1:alp('palp');for(const q of s.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w)sctx.fillRect(x,q.y,q.w,q.h||3);}sctx.globalAlpha=1;}
 function paintSel(s){
  if(selSeg&&selSeg!==s){selSeg.sel=false;paint(selSeg,CY);}
  selSeg=s;if(s){s.sel=true;paint(s,YE);}
@@ -298,8 +302,8 @@ function updatePitch(sp_,lo,hi){
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
- for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){sctx.fillStyle=CC[i];sctx.fillRect(W-sp_*2,Math.round(yf(cf,lo,hi))-1,sp_*2,3);}}
- if(f>=lo&&f<=hi){const y=Math.round(yf(f,lo,hi))-1;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,m});sctx.fillStyle=sg&&sg.sel?YE:CY;sctx.fillRect(W-sp_*2,y,sp_*2,3);}
+ for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){const ch=Math.max(1,pwd()-1);sctx.globalAlpha=alp('calp');sctx.fillStyle=CC[i];sctx.fillRect(W-sp_*2,Math.round(yf(cf,lo,hi))-Math.floor(ch/2),sp_*2,ch);sctx.globalAlpha=1;}}
+ if(f>=lo&&f<=hi){const ph=pwd(),y=Math.round(yf(f,lo,hi))-Math.floor(ph/2),sl=sg&&sg.sel;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,h:ph,m});sctx.globalAlpha=sl?1:alp('palp');sctx.fillStyle=sl?YE:CY;sctx.fillRect(W-sp_*2,y,sp_*2,ph);sctx.globalAlpha=1;}
 }
 requestAnimationFrame(frame);
 // オーバーレイ（マーク・カーソル）
@@ -875,7 +879,7 @@ $('trvid').addEventListener('click',async()=>{
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','ncand','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','ncand','pwid','palp','calp','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
