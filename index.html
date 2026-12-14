@@ -40,7 +40,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div id="drop" class="card">動画・音声ファイル（wav・mp3・flac・m4aなど）をここにドロップ、または
 <input type="file" id="file" accept="video/*,audio/*,.wav,.wave,.mp3,.m4a,.aac,.flac,.ogg,.oga,.opus,.aif,.aiff,.aifc,.weba,.wma,.mka,.mp4,.mov,.m4v,.webm,.mkv"></div>
 <div class="card"><video id="v" controls playsinline></video></div>
-<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="rty"></select><input type="text" id="rcu" placeholder="種類名を入力" style="display:none;width:10em"><button id="rreg" disabled>この基音を声域に登録</button><small id="rwhy" style="color:#e5484d"></small></div><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
+<div class="card" id="pv"><span id="pnow" style="font:600 17px ui-monospace,Menlo,Consolas,monospace;white-space:pre;display:inline-block;min-width:34ch">基音: ―</span>　<small id="prange"></small>　<button id="preset">範囲リセット</button><div><small id="pnl" style="display:block;min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></small></div><div id="pcd" style="font:600 14px ui-monospace,Menlo,Consolas,monospace;min-height:1.4em;margin-top:2px;display:flex;flex-wrap:wrap;gap:2px 14px"></div><div id="hold" style="margin-top:6px;font-size:14px">スペクトログラムをクリックすると、その時点の基音を何秒保てたかが出ます</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select id="rty"></select><input type="text" id="rcu" placeholder="種類名を入力" style="display:none;width:10em"><button id="rreg" disabled>この基音を声域に登録</button><small id="rwhy" style="color:#e5484d"></small></div><div id="tun" style="position:relative;height:14px;margin-top:8px;background:linear-gradient(90deg,#e5484d,#30a46c 40%,#30a46c 60%,#e5484d);border-radius:7px"><i id="tn" style="position:absolute;top:-3px;width:4px;height:20px;background:var(--fg);left:50%"></i></div><div id="ex" style="margin-top:6px;font-size:14px"></div></div>
 <div class="card stage">
 <canvas id="sp" width="1100" height="320"></canvas>
 <canvas id="ov" width="1100" height="320"></canvas>
@@ -106,6 +106,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>速度(px/フレーム)<input type="number" id="speed" value="2" min="1" max="8"></label>
 <label><input type="checkbox" id="note" checked>音名を表示</label></div>
 <h3>基音</h3><div class="set">
+<label>表示する候補数<input type="number" id="ncand" value="3" min="1" max="8"></label>
 <label><input type="checkbox" id="pitch" checked>基音を表示</label>
 <label>基音検出の下限(Hz)<input type="number" id="plo" value="30" min="5"><small>50Hz未満はFFTを16384以上に</small></label>
 <label>しきい値(dB)<input type="number" id="pth" value="20" min="0"></label>
@@ -122,7 +123,7 @@ const v=$('v'),sp=$('sp'),ov=$('ov'),sctx=sp.getContext('2d'),octx=ov.getContext
 const W=sp.width,H=sp.height;
 let ac,an,data,srcNode,vg,mg,micNode,micStream,pa,tbuf;
 let segs=[],cur=null,cand=null,scrollX=0,selSeg=null;
-const CY='#7fe3ff',YE='#ffd400';
+const CY='#7fe3ff',YE='#ffd400',CC=[CY,'#7dff7d','#ff7ad9','#ffb04d','#a9a9ff','#ff6b6b','#e6ff6b','#cccccc'];
 // カラーマップ
 const lut=[];
 (function(){const st=[[0,[0,0,0]],[.25,[40,0,110]],[.5,[190,30,90]],[.75,[250,160,20]],[1,[255,255,230]]];
@@ -203,7 +204,15 @@ function detect(){
 }
 // スペクトルから基音を推定(倍音の和)
 const pthv=()=>{const x=parseFloat($('pth').value);return isFinite(x)?x:20;};
+let candBuf=[],cands=[];
 function detectS(lo,hi){
+ candBuf=[];const f=detectS0(lo,hi);cands=[];if(!f)return 0;
+ const N=Math.max(1,Math.min(8,Math.round(+$('ncand').value||3)));
+ cands=[{f}];
+ for(const c of candBuf){if(cands.length>=N)break;if(cands.some(x=>Math.abs(12*Math.log2(c.f/x.f))<0.7))continue;cands.push({f:c.f});}
+ return f;
+}
+function detectS0(lo,hi){
  const sr=ac.sampleRate,n=data.length,bh=sr/2/n;
  const k0=Math.max(1,Math.floor(Math.max(lo,+$('plo').value||30)/bh)),k1=Math.min(n-2,Math.ceil(hi/bh));
  if(k1<=k0)return 0;
@@ -223,19 +232,22 @@ function detectS(lo,hi){
  const a=sc[bk-1]||0,b=sc[bk],c=sc[bk+1]||0,den=a-2*b+c;
  let f0=(den?bk+0.5*(a-c)/den:bk)*bh;
  const mode=$('pmode').value;
- if(mode!=='spl'){
-  const th2=pthv(),mean2=sum/(k1-k0+1);
-  const pk2=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
-  const cs=[];
-  for(let k=k0+1;k<k1;k++){
-   if(sn[k]>sn[k-1]&&sn[k]>=sn[k+1]&&sn[k]>=0.3*bestN){
-    const a2=sn[k-1],b2=sn[k],c2=sn[k+1],d2=a2-2*b2+c2;
-    const f=(d2?k+0.5*(a2-c2)/d2:k)*bh,db=pk2(f/bh);
-    if(db>=mean2+th2&&db>=peak-25)cs.push({f,db});
-   }
+ const th2=pthv(),mean2=sum/(k1-k0+1);
+ const pk2=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
+ // 候補の収集（表示用は少しゆるめ、st=trueが従来の厳しい基準）
+ const all=[];
+ for(let k=k0+1;k<k1;k++){
+  if(sn[k]>sn[k-1]&&sn[k]>=sn[k+1]&&sn[k]>=0.1*bestN){
+   const a2=sn[k-1],b2=sn[k],c2=sn[k+1],d2=a2-2*b2+c2;
+   const f=(d2?k+0.5*(a2-c2)/d2:k)*bh,db=pk2(f/bh);
+   if(db>=mean2+th2*0.5&&db>=peak-40)all.push({f,db,st:sn[k]>=0.3*bestN&&db>=mean2+th2&&db>=peak-25});
   }
-  // 低い候補の倍音とみなせるのは、高い方が低い方より弱いときだけ（強ければ別の音）
-  const fs=cs.filter((c,i)=>!cs.some((l,j)=>{if(j===i||l.f>=c.f)return false;const r=c.f/l.f,q=Math.round(r);return q>=2&&q<=6&&Math.abs(r-q)<0.04&&c.db<=l.db;})).map(c=>c.f);
+ }
+ // 低い候補の倍音とみなせるのは、高い方が低い方より弱いときだけ（強ければ別の音）
+ const notH=(c,i,arr)=>!arr.some((l,j)=>{if(j===i||l.f>=c.f)return false;const r=c.f/l.f,q=Math.round(r);return q>=2&&q<=6&&Math.abs(r-q)<0.04&&c.db<=l.db;});
+ candBuf=all.filter(notH).sort((p,q)=>q.db-p.db);
+ if(mode!=='spl'){
+  const fs=all.filter(c=>c.st).filter(notH).map(c=>c.f);
   if(fs.length){f0=mode==='hi'?Math.max(...fs):Math.min(...fs);return f0;}
  }
  // 範囲より下に本当の基音(1/2〜1/4)があれば、これは倍音なので除外
@@ -279,13 +291,14 @@ ov.addEventListener('click',e=>{
 });
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
- if(!f){lastF=0;$('pnow').style.opacity=.35;tgt(null);return;}
+ if(!f){lastF=0;$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);return;}
  const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);
  const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';plog.push([tn(),m]);tgt(m);
- const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';}
+ const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
+ for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){sctx.fillStyle=CC[i];sctx.fillRect(W-sp_*2,Math.round(yf(cf,lo,hi))-1,sp_*2,3);}}
  if(f>=lo&&f<=hi){const y=Math.round(yf(f,lo,hi))-1;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,m});sctx.fillStyle=sg&&sg.sel?YE:CY;sctx.fillRect(W-sp_*2,y,sp_*2,3);}
 }
 requestAnimationFrame(frame);
@@ -862,7 +875,7 @@ $('trvid').addEventListener('click',async()=>{
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','ncand','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
