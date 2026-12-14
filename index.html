@@ -212,12 +212,12 @@ function detectS(lo,hi){
  if(!isFinite(peak)||peak-sum/(k1-k0+1)<pthv())return 0;
  const mag=new Float32Array(n);
  for(let k=0;k<n;k++)mag[k]=Math.pow(10,data[k]/20);
- const sc=new Float32Array(k1+2);
- let best=0,bk=-1;
+ const sc=new Float32Array(k1+2),sn=new Float32Array(k1+2);
+ let best=0,bk=-1,bestN=0;
  for(let k=k0;k<=k1;k++){
-  let s=0,w=1;
-  for(let h=1;h<=6;h++){const kk=Math.round(k*h);if(kk>=n-1)break;s+=w*Math.max(mag[kk-1],mag[kk],mag[kk+1]);w*=0.8;}
-  sc[k]=s;if(s>best){best=s;bk=k;}
+  let s=0,w=1,wt=0;
+  for(let h=1;h<=6;h++){const kk=Math.round(k*h);if(kk>=n-1)break;s+=w*Math.max(mag[kk-1],mag[kk],mag[kk+1]);wt+=w;w*=0.8;}
+  sc[k]=s;sn[k]=wt?s/wt:0;if(s>best){best=s;bk=k;}if(sn[k]>bestN)bestN=sn[k];
  }
  if(bk<0)return 0;
  const a=sc[bk-1]||0,b=sc[bk],c=sc[bk+1]||0,den=a-2*b+c;
@@ -228,14 +228,15 @@ function detectS(lo,hi){
   const pk2=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
   const cs=[];
   for(let k=k0+1;k<k1;k++){
-   if(sc[k]>sc[k-1]&&sc[k]>=sc[k+1]&&sc[k]>=0.3*best){
-    const a2=sc[k-1],b2=sc[k],c2=sc[k+1],d2=a2-2*b2+c2;
+   if(sn[k]>sn[k-1]&&sn[k]>=sn[k+1]&&sn[k]>=0.3*bestN){
+    const a2=sn[k-1],b2=sn[k],c2=sn[k+1],d2=a2-2*b2+c2;
     const f=(d2?k+0.5*(a2-c2)/d2:k)*bh,db=pk2(f/bh);
-    if(db>=mean2+th2&&db>=peak-25)cs.push(f);
+    if(db>=mean2+th2&&db>=peak-25)cs.push({f,db});
    }
   }
-  const fs=cs.filter((f,i)=>!cs.some((l,j)=>{if(j===i||l>=f)return false;const r=f/l,q=Math.round(r);return q>=2&&q<=6&&Math.abs(r-q)<0.04;}));
-  if(fs.length)f0=mode==='hi'?Math.max(...fs):Math.min(...fs);
+  // 低い候補の倍音とみなせるのは、高い方が低い方より弱いときだけ（強ければ別の音）
+  const fs=cs.filter((c,i)=>!cs.some((l,j)=>{if(j===i||l.f>=c.f)return false;const r=c.f/l.f,q=Math.round(r);return q>=2&&q<=6&&Math.abs(r-q)<0.04&&c.db<=l.db;})).map(c=>c.f);
+  if(fs.length){f0=mode==='hi'?Math.max(...fs):Math.min(...fs);return f0;}
  }
  // 範囲より下に本当の基音(1/2〜1/4)があれば、これは倍音なので除外
  const th=Math.max(pthv(),20),mean=sum/(k1-k0+1);
