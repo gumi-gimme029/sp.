@@ -104,7 +104,8 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>ゲイン<input type="number" id="gain" value="20"></label>
 <label>レンジ<input type="number" id="range" value="90" min="10"></label>
 <label>速度(px/フレーム)<input type="number" id="speed" value="2" min="1" max="8"></label>
-<label><input type="checkbox" id="note" checked>音名を表示</label></div>
+<label><input type="checkbox" id="note" checked>音名を表示</label>
+<label>選択中の色<input type="color" id="selc" value="#ffd400" style="width:40px;height:26px;padding:0;border:1px solid var(--line);background:none"></label></div>
 <h3>基音</h3><div class="set">
 <label><input type="checkbox" id="prf" checked>低音を波形で精密化(500Hz未満)</label>
 <label>表示する候補数<input type="number" id="ncand" value="3" min="1" max="8"></label>
@@ -362,7 +363,7 @@ function drawOv(){
   const y=yOf(f);octx.strokeStyle='rgba(80,220,255,.8)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
   octx.fillStyle='#7fe3ff';octx.fillText(f+' Hz',4,y-3);});
  if(LG())for(let f=16.35;f<=hi;f*=2)if(f>=lo){const y=yf(f,lo,hi);octx.strokeStyle='rgba(255,255,255,.18)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#aaa';octx.fillText(noteName(f),W-34,y-3);}
- if(selSeg){octx.fillStyle=YE;for(const q of selSeg.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w&&x<W)octx.fillRect(x,q.y,q.w,Math.max(3,q.h||3));}}
+ if(selSeg){octx.fillStyle=$('selc').value||YE;for(const q of selSeg.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w&&x<W)octx.fillRect(x,q.y,q.w,Math.max(3,q.h||3));}}
  if(mouse){
   const f=fy(mouse.y,lo,hi),y=mouse.y;
   octx.strokeStyle='rgba(255,255,255,.7)';octx.setLineDash([4,4]);octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.setLineDash([]);
@@ -374,6 +375,7 @@ ov.addEventListener('mousemove',e=>{const r=ov.getBoundingClientRect();mouse={x:
 ov.addEventListener('mouseleave',()=>{mouse=null;drawOv();});
 ['marks','fmin','fmax','note','lg'].forEach(id=>$(id).addEventListener('input',()=>{drawOv();if(id!=='marks'&&id!=='note')clear();}));
 $('fft').addEventListener('change',applyFFT);
+$('selc').addEventListener('input',drawOv);
 // 再生ファイル
 let url;
 function load(f){
@@ -911,7 +913,7 @@ $('trvid').addEventListener('click',async()=>{
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
