@@ -126,7 +126,7 @@ const $=id=>document.getElementById(id);
 const v=$('v'),sp=$('sp'),ov=$('ov'),sctx=sp.getContext('2d'),octx=ov.getContext('2d');
 const W=sp.width,H=sp.height;
 let ac,an,data,srcNode,vg,mg,micNode,micStream,pa,tbuf;
-let segs=[],cur=null,cand=null,scrollX=0,selSeg=null;
+let segs=[],cur=null,cand=null,scrollX=0,selSeg=null,xs=[],xa=[],xfr=0;
 const CY='#7fe3ff',YE='#ffd400',CC=[CY,'#7dff7d','#ff7ad9','#ffb04d','#a9a9ff','#ff6b6b','#e6ff6b','#cccccc'];
 // カラーマップ
 const lut=[];
@@ -163,7 +163,7 @@ function range(){
  let hi=+$('fmax').value||nyq;hi=Math.min(hi,nyq);
  return [Math.min(lo,hi-1),hi,nyq];
 }
-function clear(){sctx.fillStyle='#000';sctx.fillRect(0,0,W,H);segs=[];cur=null;cand=null;selSeg=null;}
+function clear(){sctx.fillStyle='#000';sctx.fillRect(0,0,W,H);segs=[];cur=null;cand=null;selSeg=null;xs=[];xa=[];}
 clear();
 function frame(){
  requestAnimationFrame(frame);
@@ -295,16 +295,28 @@ function track(m,now){
  return r;
 }
 const alp=id=>Math.max(.1,Math.min(1,(+$(id).value||100)/100)),pwd=()=>Math.max(1,Math.min(6,Math.round(+$('pwid').value||3)));
-function paint(s,col){sctx.fillStyle=col;sctx.globalAlpha=col===YE?1:alp('palp');for(const q of s.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w)sctx.fillRect(x,q.y,q.w,q.h||3);}sctx.globalAlpha=1;}
+// 候補（2番目以降）の区間追跡：近い高さの区間を延長し、なければ新しい区間を作る
+function xtrack(m,now,col){
+ const tol=+$('htol').value||2,gv=+$('hgap').value,g=isNaN(gv)?0.3:gv;
+ for(let i=xa.length-1;i>=0;i--)if(now-xa[i].t1>g){xs.push(xa[i]);xa.splice(i,1);}
+ let b=null,bd=1e9;for(const q of xa){if(q.fr===xfr)continue;const d=Math.abs(m-q.lm);if(d<=tol&&d<bd){bd=d;b=q;}}
+ if(b)ext(b,m,now);else{b=mk(m,now);b.x=true;b.col=col;xa.push(b);}
+ b.fr=xfr;xs=xs.filter(q=>q.c1>=scrollX-W-50);return b;
+}
+function paint(s,col){sctx.fillStyle=(s.x&&col!==YE)?s.col:col;sctx.globalAlpha=col===YE?1:alp(s.x?'calp':'palp');for(const q of s.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w)sctx.fillRect(x,q.y,q.w,q.h||3);}sctx.globalAlpha=1;}
 function paintSel(s){
  if(selSeg&&selSeg!==s){selSeg.sel=false;paint(selSeg,CY);}
  selSeg=s;if(s){s.sel=true;paint(s,YE);}
 }
 ov.addEventListener('click',e=>{
- const r=ov.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,col=scrollX-(W-1-x),pad=8;
- const all=segs.concat(cur?[cur]:[],cand?[cand]:[]);
+ const r=ov.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,col=scrollX-(W-1-x),pad=8;
+ const pr=segs.concat(cur?[cur]:[],cand?[cand]:[]),all=pr.concat(xs,xa);
  let hit=null,bd=1e9;
- for(const s of all){const d=col<s.c0?s.c0-col:col>s.c1?col-s.c1:0;if(d<=pad&&d<bd){bd=d;hit=s;}}
+ // まず線に近いもの（基音・候補を問わず）を選ぶ
+ for(const s of all)for(const q of s.pts){const d=Math.hypot(x-(W-q.w/2-(scrollX-q.c)),y-(q.y+(q.h||3)/2));if(d<bd){bd=d;hit=s;}}
+ if(bd>16)hit=null;
+ // 近くになければ従来どおり、その時刻の基音を選ぶ
+ if(!hit){bd=1e9;for(const s of pr){const d=col<s.c0?s.c0-col:col>s.c1?col-s.c1:0;if(d<=pad&&d<bd){bd=d;hit=s;}}}
  if(!hit){paintSel(null);$('rreg').disabled=true;$('rwhy').textContent='';$('hold').textContent='その位置に基音は検出されていません';return;}
  paintSel(hit);
  const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);
@@ -319,7 +331,7 @@ function updatePitch(sp_,lo,hi){
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
- for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){const ch=Math.max(1,pwd()-1);sctx.globalAlpha=alp('calp');sctx.fillStyle=CC[i];sctx.fillRect(W-sp_*2,Math.round(yf(cf,lo,hi))-Math.floor(ch/2),sp_*2,ch);sctx.globalAlpha=1;}}
+ xfr++;for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){const cm=69+12*Math.log2(cf/440),ch=Math.max(1,pwd()-1),y2=Math.round(yf(cf,lo,hi))-Math.floor(ch/2),sx=xtrack(cm,tn(),CC[i]);sx.pts.push({c:scrollX,w:sp_*2,y:y2,h:ch,m:cm});sctx.globalAlpha=sx.sel?1:alp('calp');sctx.fillStyle=sx.sel?YE:CC[i];sctx.fillRect(W-sp_*2,y2,sp_*2,ch);sctx.globalAlpha=1;}}
  if(f>=lo&&f<=hi){const ph=pwd(),y=Math.round(yf(f,lo,hi))-Math.floor(ph/2),sl=sg&&sg.sel;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,h:ph,m});sctx.globalAlpha=sl?1:alp('palp');sctx.fillStyle=sl?YE:CY;sctx.fillRect(W-sp_*2,y,sp_*2,ph);sctx.globalAlpha=1;}
 }
 requestAnimationFrame(frame);
@@ -572,7 +584,7 @@ $('rreg').addEventListener('click',()=>{const ty=gty();if(!selSeg||(selSeg.regs&
  const [lo,hi]=segRange(selSeg);if(hi-lo>rlim())return;
  (selSeg.regs=selSeg.regs||{})[ty]=true;const e={lo,hi,hold:T,ty};rl.push(e);rseg.set(e,selSeg);rsave();rbtn();drawRg();});
 $('rund').addEventListener('click',()=>{const e=rl.pop();if(!e)return;const q=rseg.get(e);if(q&&q.regs)delete q.regs[e.ty];rsave();rbtn();drawRg();});
-$('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.regs=null);rbtn();drawRg();});
+$('rclr').addEventListener('click',()=>{rl=[];rsave();segs.concat(xs,xa,cur?[cur]:[],cand?[cand]:[]).forEach(q=>q.regs=null);rbtn();drawRg();});
 const kx=$('kb').getContext('2d'),BK=[1,3,6,8,10],isB=m=>BK.includes(((m%12)+12)%12);
 const KA=15,KB=137,KW=26;
 function kbPaint(k,W2,H2,lm,M,lab){
