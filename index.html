@@ -126,7 +126,7 @@ const $=id=>document.getElementById(id);
 const v=$('v'),sp=$('sp'),ov=$('ov'),sctx=sp.getContext('2d'),octx=ov.getContext('2d');
 const W=sp.width,H=sp.height;
 let ac,an,data,srcNode,vg,mg,micNode,micStream,pa,tbuf;
-let segs=[],cur=null,cand=null,scrollX=0,selSeg=null,xs=[],xa=[],xfr=0;
+let ovSel=false,segs=[],cur=null,cand=null,scrollX=0,selSeg=null,xs=[],xa=[],xfr=0;
 const CY='#7fe3ff',YE='#ffd400',CC=[CY,'#7dff7d','#ff7ad9','#ffb04d','#a9a9ff','#ff6b6b','#e6ff6b','#cccccc'];
 // カラーマップ
 const lut=[];
@@ -182,6 +182,7 @@ function frame(){
  }
  sctx.putImageData(img,W-sp_,0);
  scrollX+=sp_;
+ if(selSeg)drawOv();
  if($('pitch').checked&&++fc%2===0)updatePitch(sp_,lo,hi);
  if(++fq%3===0)drawFm();lv();
 }
@@ -305,8 +306,8 @@ function xtrack(m,now,col){
 }
 function paint(s,col){sctx.fillStyle=(s.x&&col!==YE)?s.col:col;sctx.globalAlpha=col===YE?1:alp(s.x?'calp':'palp');for(const q of s.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w)sctx.fillRect(x,q.y,q.w,q.h||3);}sctx.globalAlpha=1;}
 function paintSel(s){
- if(selSeg&&selSeg!==s){selSeg.sel=false;paint(selSeg,CY);}
- selSeg=s;if(s){s.sel=true;paint(s,YE);}
+ if(selSeg&&selSeg!==s)selSeg.sel=false;
+ selSeg=s;if(s){s.sel=true;ovSel=true;}drawOv();
 }
 ov.addEventListener('click',e=>{
  const r=ov.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,col=scrollX-(W-1-x),pad=8;
@@ -331,8 +332,8 @@ function updatePitch(sp_,lo,hi){
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
- xfr++;for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){const cm=69+12*Math.log2(cf/440),ch=Math.max(1,pwd()-1),y2=Math.round(yf(cf,lo,hi))-Math.floor(ch/2),sx=xtrack(cm,tn(),CC[i]);sx.pts.push({c:scrollX,w:sp_*2,y:y2,h:ch,m:cm});sctx.globalAlpha=sx.sel?1:alp('calp');sctx.fillStyle=sx.sel?YE:CC[i];sctx.fillRect(W-sp_*2,y2,sp_*2,ch);sctx.globalAlpha=1;}}
- if(f>=lo&&f<=hi){const ph=pwd(),y=Math.round(yf(f,lo,hi))-Math.floor(ph/2),sl=sg&&sg.sel;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,h:ph,m});sctx.globalAlpha=sl?1:alp('palp');sctx.fillStyle=sl?YE:CY;sctx.fillRect(W-sp_*2,y,sp_*2,ph);sctx.globalAlpha=1;}
+ xfr++;for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){const cm=69+12*Math.log2(cf/440),ch=Math.max(1,pwd()-1),y2=Math.round(yf(cf,lo,hi))-Math.floor(ch/2),sx=xtrack(cm,tn(),CC[i]);sx.pts.push({c:scrollX,w:sp_*2,y:y2,h:ch,m:cm});sctx.globalAlpha=alp('calp');sctx.fillStyle=CC[i];sctx.fillRect(W-sp_*2,y2,sp_*2,ch);sctx.globalAlpha=1;}}
+ if(f>=lo&&f<=hi){const ph=pwd(),y=Math.round(yf(f,lo,hi))-Math.floor(ph/2),sl=sg&&sg.sel;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,h:ph,m});sctx.globalAlpha=alp('palp');sctx.fillStyle=CY;sctx.fillRect(W-sp_*2,y,sp_*2,ph);sctx.globalAlpha=1;}
 }
 requestAnimationFrame(frame);
 // オーバーレイ（マーク・カーソル）
@@ -351,6 +352,7 @@ function noteLong(f){
  return forms.join(' / ');
 }
 let mouse=null;
+setInterval(()=>{if(ovSel&&!selSeg){ovSel=false;drawOv();}},200);
 function drawOv(){
  octx.clearRect(0,0,W,H);
  const [lo,hi]=range();
@@ -360,6 +362,7 @@ function drawOv(){
   const y=yOf(f);octx.strokeStyle='rgba(80,220,255,.8)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
   octx.fillStyle='#7fe3ff';octx.fillText(f+' Hz',4,y-3);});
  if(LG())for(let f=16.35;f<=hi;f*=2)if(f>=lo){const y=yf(f,lo,hi);octx.strokeStyle='rgba(255,255,255,.18)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#aaa';octx.fillText(noteName(f),W-34,y-3);}
+ if(selSeg){octx.fillStyle=YE;for(const q of selSeg.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w&&x<W)octx.fillRect(x,q.y,q.w,Math.max(3,q.h||3));}}
  if(mouse){
   const f=fy(mouse.y,lo,hi),y=mouse.y;
   octx.strokeStyle='rgba(255,255,255,.7)';octx.setLineDash([4,4]);octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.setLineDash([]);
