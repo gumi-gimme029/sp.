@@ -454,7 +454,15 @@ function drawOv(){
  ($('marks').value.split(/[\s,]+/).map(Number).filter(f=>f>0&&f>=lo&&f<=hi)).forEach(f=>{
   const y=yOf(f);octx.strokeStyle='rgba(80,220,255,.8)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
   octx.fillStyle='#7fe3ff';octx.fillText(f+' Hz',4,y-3);});
- if(LG())for(let f=16.35;f<=hi;f*=2)if(f>=lo){const y=yf(f,lo,hi);octx.strokeStyle='rgba(255,255,255,.18)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#aaa';octx.fillText(noteName(f),W-34,y-3);}
+ if(LG()){
+  // 拡大度に応じて音名の密度を変える: 縮小=Cのみ(オクターブ) → C D# F# A(短3度) → C D E F# G# A#(全音) → 12音すべて
+  const a=Math.max(lo,10),pps=(H-1)/(12*Math.log2(hi/a)),st=pps>=12?1:pps>=6?2:pps>=4?3:12;
+  const m0=Math.ceil(69+12*Math.log2(a/440)-1e-9),m1=Math.floor(69+12*Math.log2(hi/440)+1e-9);
+  for(let m=m0;m<=m1;m++){const pc=((m%12)+12)%12;if(pc%st)continue;
+   const f=440*Math.pow(2,(m-69)/12),y=yf(f,lo,hi);
+   octx.strokeStyle=pc===0?'rgba(255,255,255,.28)':'rgba(255,255,255,.14)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
+   octx.fillStyle=pc===0?'#ddd':'#999';octx.fillText(noteName(f),W-38,y-3);}
+ }
  if(selSeg){octx.fillStyle=$('selc').value||YE;for(const q of selSeg.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w&&x<W)octx.fillRect(x,q.y,q.w,Math.max(3,q.h||3));}}
  if(mouse){
   const f=fy(mouse.y,lo,hi),y=mouse.y;
