@@ -117,7 +117,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>候補の濃さ(%)<input type="number" id="calp" value="50" min="10" max="100" step="10"></label>
 <label><input type="checkbox" id="pitch" checked>基音を表示</label>
 <label>基音検出の下限(Hz)<input type="number" id="plo" value="30" min="5"><small>50Hz未満はFFTを16384以上に</small></label>
-<label>しきい値(dB)<input type="number" id="pth" value="20" min="0"></label>
+<label>しきい値(dB)<input type="number" id="pth" value="20" min="-20" step="1"></label>
 <label>選び方<select id="pmode"><option value="spl">音圧高い方優先</option><option value="hi">高い方優先</option><option value="lo">低い方優先</option></select></label>
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
 <label>途切れ許容(秒)<input type="number" id="hgap" value="0.3" min="0" step="0.1"></label>
@@ -318,9 +318,9 @@ function refine(f0){
  const a=d[bi-1],b=d[bi],c=d[bi+1],den=a-2*b+c,off=den>0?0.5*(a-c)/den:0,f=sr/(t0-1+bi+off);
  return Math.abs(12*Math.log2(f/f0))>1.5?f0:f;
 }
-let candBuf=[],cands=[];
+let candBuf=[],cands=[],pwhy='';
 function detectS(lo,hi){
- candBuf=[];let f=detectS0(lo,hi);cands=[];if(!f)return 0;f=refine(f);
+ candBuf=[];pwhy='';let f=detectS0(lo,hi);cands=[];if(!f)return 0;f=refine(f);
  const N=Math.max(1,Math.min(8,Math.round(+$('ncand').value||3)));
  cands=[{f}];
  for(const c of candBuf){if(cands.length>=N)break;if(cands.some(x=>Math.abs(12*Math.log2(c.f/x.f))<0.7))continue;cands.push({f:c.f});}
@@ -332,7 +332,7 @@ function detectS0(lo,hi){
  if(k1<=k0)return 0;
  let sum=0,peak=-1e9;
  for(let k=k0;k<=k1;k++){const v=data[k];sum+=v;if(v>peak)peak=v;}
- if(!isFinite(peak)||peak-sum/(k1-k0+1)<pthv())return 0;
+ if(!isFinite(peak)||!isFinite(sum)||peak-sum/(k1-k0+1)<pthv()){pwhy='ピークが平均より十分高くない（しきい値↓で緩和）';return 0;}
  const mag=new Float32Array(n);
  for(let k=0;k<n;k++)mag[k]=Math.pow(10,data[k]/20);
  const sc=new Float32Array(k1+2),sn=new Float32Array(k1+2);
@@ -342,11 +342,11 @@ function detectS0(lo,hi){
   for(let h=1;h<=6;h++){const kk=Math.round(k*h);if(kk>=n-1)break;s+=w*Math.max(mag[kk-1],mag[kk],mag[kk+1]);wt+=w;w*=0.8;}
   sc[k]=s;sn[k]=wt?s/wt:0;if(s>best){best=s;bk=k;}if(sn[k]>bestN)bestN=sn[k];
  }
- if(bk<0)return 0;
+ if(bk<0){pwhy='範囲内に有効な音がない（周波数範囲/下限を確認）';return 0;}
  const a=sc[bk-1]||0,b=sc[bk],c=sc[bk+1]||0,den=a-2*b+c;
  let f0=(den?bk+0.5*(a-c)/den:bk)*bh;
  const mode=$('pmode').value;
- const th2=pthv(),mean2=sum/(k1-k0+1);
+ const th2=pthv(),mean2=sum/(k1-k0+1),lz=Math.max(0,20-th2),rN=0.1+0.2*Math.min(1,Math.max(0,th2)/20);
  const pk2=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
  // 候補の収集（表示用は少しゆるめ、st=trueが従来の厳しい基準）
  const all=[];
@@ -354,7 +354,7 @@ function detectS0(lo,hi){
   if(sn[k]>sn[k-1]&&sn[k]>=sn[k+1]&&sn[k]>=0.1*bestN){
    const a2=sn[k-1],b2=sn[k],c2=sn[k+1],d2=a2-2*b2+c2;
    const f=(d2?k+0.5*(a2-c2)/d2:k)*bh,db=pk2(f/bh);
-   if(db>=mean2+th2*0.5&&db>=peak-40)all.push({f,db,st:sn[k]>=0.3*bestN&&db>=mean2+th2&&db>=peak-25});
+   if(db>=mean2+th2*0.5&&db>=peak-40-lz)all.push({f,db,st:sn[k]>=rN*bestN&&db>=mean2+th2&&db>=peak-25-lz});
   }
  }
  // 低い候補の倍音とみなせるのは、高い方が低い方より弱いときだけ（強ければ別の音）
@@ -368,7 +368,7 @@ function detectS0(lo,hi){
  const th=Math.max(pthv(),20),mean=sum/(k1-k0+1);
  const pk=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
  const f0db=pk(f0/bh);
- for(let d=2;d<=4;d++){const g=f0/d;if(g<30)break;const gd=pk(g/bh);if(gd>mean+th&&gd>f0db-15)return 0;}
+ for(let d=2;d<=4;d++){const g=f0/d;if(g<30)break;const gd=pk(g/bh);if(gd>mean+th&&gd>f0db-15){pwhy='1/'+d+'の周波数に強い成分があり倍音と判断（基音が範囲外の可能性）';return 0;}}
  return f0;
 }
 // 基音の保持区間(幅・途切れ許容つき)
@@ -418,7 +418,7 @@ ov.addEventListener('click',e=>{
 });
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
- if(!f){lastF=0;$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);return;}
+ if(!f){lastF=0;{const T0=performance.now();if(T0-ptx>120){ptx=T0;$('pnow').textContent='基音なし'+(pwhy?'：'+pwhy:'');}}$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);return;}
  const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);
  const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';plog.push([tn(),m]);tgt(m);
  const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
