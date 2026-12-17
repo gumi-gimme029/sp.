@@ -50,6 +50,9 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <label>解析する音声<select id="src"><option value="video">動画</option><option value="mic">マイク</option><option value="mix">動画＋マイク</option></select></label>
 <label>再生速度<select id="rate"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
 <label><input type="checkbox" id="lg">対数軸</label>
+<label><input type="checkbox" id="nron">ノイズ除去</label>
+<label>除去の強さ(dB)<input type="number" id="nrs" value="20" min="6" max="40"></label>
+<button id="nrl">ノイズを覚える(2秒)</button><small id="nrm"></small>
 <span style="flex:1"></span>
 <button id="png">PNG保存</button><button id="midi">MIDI保存</button><button id="bake">動画に焼き込み書き出し</button>
 <span id="msg" style="color:#e5484d;font-size:13px;flex-basis:100%"></span>
@@ -134,18 +137,107 @@ const lut=[];
 (function(){const st=[[0,[0,0,0]],[.25,[40,0,110]],[.5,[190,30,90]],[.75,[250,160,20]],[1,[255,255,230]]];
 for(let i=0;i<256;i++){const t=i/255;let k=1;while(k<st.length-1&&t>st[k][0])k++;
 const a=st[k-1],b=st[k],f=(t-a[0])/(b[0]-a[0]);lut.push(a[1].map((c,j)=>Math.round(c+(b[1][j]-c)*f)));}})();
+// ===== ノイズ除去（覚えた雑音を周波数ごとに差し引く） =====
+function nrWorklet(){
+ class NR extends AudioWorkletProcessor{
+  constructor(){
+   super();const N=2048;this.N=N;this.H=512;this.on=false;this.floor=.1;this.noise=null;this.left=0;this.cnt=0;this.k=0;
+   this.w=new Float32Array(N);for(let i=0;i<N;i++)this.w[i]=Math.sin(Math.PI*i/N);
+   this.ib=new Float32Array(N);this.acc=new Float32Array(N);this.ob=new Float32Array(this.H);
+   this.re=new Float64Array(N);this.im=new Float64Array(N);this.g=new Float32Array(N/2+1).fill(1);
+   this.port.onmessage=e=>{const d=e.data;
+    if(d.learn){this.sum=new Float64Array(N/2+1);this.cnt=0;this.left=Math.round(d.learn*sampleRate/this.H);}
+    else{this.on=d.on;this.floor=Math.pow(10,-d.db/20);}};
+  }
+  fft(re,im,inv){
+   const n=re.length;
+   for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j|=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t;}}
+   for(let L=2;L<=n;L<<=1){const a=(inv?2:-2)*Math.PI/L,wr=Math.cos(a),wi=Math.sin(a);
+    for(let i=0;i<n;i+=L){let cr=1,ci=0;for(let j=0;j<L/2;j++){const p=i+j,q=p+L/2,xr=re[q]*cr-im[q]*ci,xi=re[q]*ci+im[q]*cr;
+     re[q]=re[p]-xr;im[q]=im[p]-xi;re[p]+=xr;im[p]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}
+  }
+  frame(){
+   const {N,H,re,im,w,ib,acc,g}=this;
+   for(let i=0;i<N;i++){re[i]=ib[i]*w[i];im[i]=0;}
+   this.fft(re,im,false);
+   if(this.left>0){
+    for(let k=0;k<=N/2;k++)this.sum[k]+=re[k]*re[k]+im[k]*im[k];
+    this.cnt++;
+    if(--this.left===0){const ok=this.sum.some(x=>x/this.cnt>1e-9);if(ok)this.noise=this.sum.map(x=>x/this.cnt);this.port.postMessage({done:ok});}
+   }
+   for(let k=0;k<=N/2;k++){
+    let t=1;
+    if(this.noise){const p=re[k]*re[k]+im[k]*im[k];t=Math.max(this.floor,1-4*this.noise[k]/(p+1e-20));}
+    g[k]=t>g[k]?g[k]*.4+t*.6:g[k]*.6+t*.4;
+    re[k]*=g[k];im[k]*=g[k];
+    if(k>0&&k<N/2){re[N-k]=re[k];im[N-k]=-im[k];}
+   }
+   this.fft(re,im,true);
+   for(let i=0;i<N;i++)acc[i]+=re[i]/N*w[i]*.5;
+   this.ob.set(acc.subarray(0,H));acc.copyWithin(0,H);acc.fill(0,N-H);ib.copyWithin(0,H);
+  }
+  process(inputs,outputs){
+   const x=inputs[0],y=outputs[0],n=y[0].length;
+   for(let i=0;i<n;i++){
+    const l=x[0]?x[0][i]:0,r=x[1]?x[1][i]:l;
+    this.ib[this.N-this.H+this.k]=(l+r)/2;
+    const z=this.ob[this.k];
+    y[0][i]=this.on?z:l;if(y[1])y[1][i]=this.on?z:r;
+    if(++this.k===this.H){this.frame();this.k=0;}
+   }
+   return true;
+  }
+ }
+ registerProcessor('nr',NR);
+}
+let vIn,vOut,mIn,mOut,recDst,nrNodes=[],nrErr=false,nrDone=[];
+function nrSay(t){$('nrm').textContent=t;}
+function nrApply(){
+ const on=$('nron').checked,db=Math.max(6,Math.min(40,+$('nrs').value||20));
+ nrNodes.forEach(n=>n.port.postMessage({on,db}));
+ if(nrErr)nrSay('このブラウザではノイズ除去を使えません');
+ else if(!on)nrSay('');
+ else if(!nrNodes.some(n=>n.learned))nrSay('静かな状態で「ノイズを覚える」を押してください');
+ else nrSay('除去中');
+}
+async function nrLoad(){
+ try{
+  const url=URL.createObjectURL(new Blob(['('+nrWorklet+')()'],{type:'text/javascript'}));
+  await ac.audioWorklet.addModule(url);URL.revokeObjectURL(url);
+  for(const [a,b] of [[vIn,vOut],[mIn,mOut]]){
+   const n=new AudioWorkletNode(ac,'nr',{outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
+   n.port.onmessage=e=>{if(e.data.done)n.learned=true;nrDone.push(e.data.done);
+    if(nrDone.length===nrNodes.length){const ok=nrDone.some(x=>x);nrApply();if(!ok)nrSay('音が入っていません。マイクか再生中の状態で押してください');$('nrl').disabled=false;}};
+   a.disconnect();a.connect(n);n.connect(b);nrNodes.push(n);
+  }
+ }catch(e){nrErr=true;console.warn(e);}
+ nrApply();
+}
+const nrReady=()=>new Promise(res=>{const f=()=>nrErr||nrNodes.length===2?res(!nrErr):setTimeout(f,50);f();});
+$('nrl').addEventListener('click',async()=>{
+ setup();await ac.resume();
+ if(!(await nrReady())){nrApply();return;}
+ if(!active()){nrSay('マイクを開始するか、雑音だけの部分を再生してから押してください');return;}
+ $('nron').checked=true;$('nron').dispatchEvent(new Event('change'));
+ nrDone=[];$('nrl').disabled=true;nrSay('覚えています…声や演奏を出さないでください');
+ nrNodes.forEach(n=>n.port.postMessage({learn:2}));
+});
+['nron','nrs'].forEach(id=>$(id).addEventListener('change',nrApply));
 function setup(){
  if(ac)return;
  ac=new (window.AudioContext||window.webkitAudioContext)();
  an=ac.createAnalyser();an.smoothingTimeConstant=0;
  srcNode=ac.createMediaElementSource(v);
  vg=ac.createGain();mg=ac.createGain();
- srcNode.connect(vg);vg.connect(an);
- srcNode.connect(ac.destination);
+ vIn=ac.createGain();vOut=ac.createGain();mIn=ac.createGain();mOut=ac.createGain();
+ srcNode.connect(vIn);vIn.connect(vOut);mIn.connect(mOut);mOut.connect(mg);
+ recDst=ac.createMediaStreamDestination();mOut.connect(recDst);
+ vOut.connect(vg);vg.connect(an);
+ vOut.connect(ac.destination);
  mg.connect(an);
  pa=ac.createAnalyser();pa.fftSize=8192;tbuf=new Float32Array(8192);vg.connect(pa);mg.connect(pa);
  const sil=ac.createGain();sil.gain.value=0;an.connect(sil);pa.connect(sil);sil.connect(ac.destination);
- applyFFT();applySrc();
+ applyFFT();applySrc();nrLoad();
 }
 function applySrc(){
  if(!vg)return;
@@ -398,7 +490,7 @@ let rec=null,rchunks=[],rurl=null,rt0=0,rtimer=0;
 function recStart(){
  rchunks=[];rec=null;
  if(!$('recon').checked||!window.MediaRecorder||!micStream)return;
- try{rec=new MediaRecorder(micStream);}catch(e){rec=null;return;}
+ try{rec=new MediaRecorder($('nron').checked&&!nrErr?recDst.stream:micStream);}catch(e){rec=null;return;}
  rec.ondataavailable=e=>{if(e.data&&e.data.size)rchunks.push(e.data);};
  rec.onstop=()=>{clearInterval(rtimer);recShow();$('rst').textContent='録音完了 '+fmt((Date.now()-rt0)/1000);};
  rec.start(1000);rt0=Date.now();
@@ -437,7 +529,7 @@ $('mic').addEventListener('click',async()=>{
   if(ac.state==='suspended')await ac.resume();
   micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   micNode=ac.createMediaStreamSource(micStream);
-  micNode.connect(mg);
+  micNode.connect(mIn);
   recStart();plog=[];lvl=[];mt0=performance.now();
   $('mic').textContent='マイク停止';
   $('src').value='mic';applySrc();clear();
@@ -700,13 +792,13 @@ $('bake').addEventListener('click',async()=>{
  try{
   setup();await ac.resume();
   const bw=1280,hasV=!!v.videoWidth&&!micMode,vh=hasV?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:720,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?124+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;const kbc=document.createElement('canvas');kbc.width=bw;kbc.height=110;const kbx=kbc.getContext('2d');
-  const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();if(!micMode&&v.src&&$('src').value!=='mic')srcNode.connect(dst);if(micNode&&$('src').value!=='video')micNode.connect(dst);
+  const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();if(!micMode&&v.src&&$('src').value!=='mic')vOut.connect(dst);if(micNode&&$('src').value!=='video')mOut.connect(dst);
   const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
   const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
   const r=new MediaRecorder(st,mt?{mimeType:mt}:{}),ch=[];let alive=true;
   const en=()=>{if(bk===r)r.stop();};
   r.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
-  r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{srcNode.disconnect(dst);}catch(e){}try{if(micNode)micNode.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';showRv(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
+  r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{vOut.disconnect(dst);}catch(e){}try{mOut.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';showRv(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
   const capLim=+$('clim').value||12;let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0;
   const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
    if(micMode&&!micNode&&bk===r){r.stop();return;}
@@ -886,13 +978,13 @@ $('trvid').addEventListener('click',async()=>{
   const [s,e]=trRange(),cut=trCut(),sp=trSpd(),outLen=trSegs().reduce((a,x)=>a+x[1]-x[0],0)/sp,fi=Math.max(0,trv('trfi')),fo=Math.max(0,trv('trfo')),gv=trGain(trPeak());
   const bw=Math.round(Math.min(1280,v.videoWidth)/2)*2,bh=Math.round(bw*v.videoHeight/v.videoWidth/2)*2;
   const cv=document.createElement('canvas');cv.width=bw;cv.height=bh;const g=cv.getContext('2d');
-  const dst=ac.createMediaStreamDestination();fg=ac.createGain();fg.gain.value=gv;srcNode.connect(fg);fg.connect(dst);
+  const dst=ac.createMediaStreamDestination();fg=ac.createGain();fg.gain.value=gv;vOut.connect(fg);fg.connect(dst);
   const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
   const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
   r=new MediaRecorder(st,mt?{mimeType:mt}:{});
   const rr=r,fgn=fg;
   rr.ondataavailable=ev=>{if(ev.data.size)ch.push(ev.data);};
-  rr.onstop=()=>{alive=false;trRec=null;try{srcNode.disconnect(fgn);}catch(x){}v.pause();v.preservesPitch=v.webkitPreservesPitch=true;v.playbackRate=+$('rate').value;$('trvid').textContent='動画として保存（実時間）';
+  rr.onstop=()=>{alive=false;trRec=null;try{vOut.disconnect(fgn);}catch(x){}v.pause();v.preservesPitch=v.webkitPreservesPitch=true;v.playbackRate=+$('rate').value;$('trvid').textContent='動画として保存（実時間）';
    showRv(new Blob(ch,{type:rr.mimeType||'video/webm'}),trName('trim.'+(/mp4/.test(rr.mimeType)?'mp4':'webm')));};
   const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
    g.drawImage(v,0,0,bw,bh);
@@ -907,19 +999,19 @@ $('trvid').addEventListener('click',async()=>{
   if(Math.abs(v.currentTime-st0)>.01)await new Promise(res=>{v.addEventListener('seeked',res,{once:true});v.currentTime=st0;});
   rr.start(1000);draw();await v.play();
  }catch(err){
-  alive=false;trRec=null;try{if(r&&r.state==='recording')r.stop();}catch(x){}try{if(fg)srcNode.disconnect(fg);}catch(x){}
+  alive=false;trRec=null;try{if(r&&r.state==='recording')r.stop();}catch(x){}try{if(fg)vOut.disconnect(fg);}catch(x){}
   v.preservesPitch=v.webkitPreservesPitch=true;v.playbackRate=+$('rate').value;
   $('trvid').textContent='動画として保存（実時間）';m.textContent='書き出しできません: '+(err.message||err.name);
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
 try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});}catch(e){}
 SID.forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,ssave)));
-$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));$('rty').dispatchEvent(new Event('change'));if(an)applyFFT();clear();drawOv();});
+$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));$('rty').dispatchEvent(new Event('change'));if(an)applyFFT();nrApply();clear();drawOv();});
 v.addEventListener('error',()=>{$('msg').textContent='このファイルは再生できません（形式がブラウザ非対応の可能性があります）';});
 v.addEventListener('loadedmetadata',()=>{$('msg').textContent='';});
 $('rty').dispatchEvent(new Event('change'));
