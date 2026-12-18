@@ -123,6 +123,7 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>選び方<select id="pmode"><option value="spl">音圧高い方優先</option><option value="hi">高い方優先</option><option value="lo">低い方優先</option></select></label>
 <label>同じ基音とみなす幅(半音)<input type="number" id="htol" value="2" min="0.5" step="0.5"></label>
 <label>途切れ許容(秒)<input type="number" id="hgap" value="0.3" min="0" step="0.1"></label>
+<label>最短の基音の長さ(秒)<input type="number" id="pmd" value="0.1" min="0" step="0.05"><small>これより短く孤立した検出は基音として扱いません(0で無効)</small></label>
 <label>声域に登録できる揺れの上限(半音)<input type="number" id="rmax" value="3" min="0.5" step="0.5"></label></div>
 <h3>動画の書き出し</h3><div class="set"><label>字幕に「→」で出す音の変化の上限(半音)<input type="number" id="clim" value="12" min="2" max="120"></label></div>
 <div style="margin-top:12px"><button id="sreset">設定を初期値に戻す</button></div></details>
@@ -381,9 +382,19 @@ function detectS0(lo,hi){
  return f0;
 }
 // 基音の保持区間(幅・途切れ許容つき)
-function mk(m,now){return{t0:now,t1:now,c0:scrollX,c1:scrollX,lm:m,sum:m,n:1,pts:[],sel:false};}
+function mk(m,now){return{t0:now,t1:now,c0:scrollX,c1:scrollX,lm:m,sum:m,n:1,pts:[],sel:false,ok:false,pd:0,pl:null};}
 function ext(q,m,now){q.t1=now;q.c1=scrollX;q.lm=m;q.sum+=m;q.n++;}
 // 幅の外に外れた検出は「途切れ」として扱い、許容時間内に幅の中へ戻れば同じ区間を続ける
+// 連続して一定時間続いた区間だけを「基音」として確定する(短く孤立した検出は除外)
+function pOk(sg,t){
+ if(sg.ok)return true;
+ const md=+$('pmd').value;
+ if(!(md>0)){sg.ok=true;return true;}
+ if(sg.rl===undefined||t-sg.rl>0.1||t<sg.rl)sg.rs=t;
+ sg.rl=t;
+ if(sg.rl-sg.rs>=md)sg.ok=true;
+ return sg.ok;
+}
 function track(m,now){
  const tol=+$('htol').value||2,gv=+$('hgap').value,g=isNaN(gv)?0.3:gv;
  if(cur&&now-cur.t1>g){segs.push(cur);cur=null;}
@@ -413,7 +424,7 @@ function paintSel(s){
 }
 ov.addEventListener('click',e=>{
  const r=ov.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,col=scrollX-(W-1-x),pad=8;
- const pr=segs.concat(cur?[cur]:[],cand?[cand]:[]),all=pr.concat(xs,xa);
+ const pr=segs.concat(cur?[cur]:[],cand?[cand]:[]).filter(s=>s.ok),all=pr.concat(xs,xa);
  let hit=null,bd=1e9;
  // まず線に近いもの（基音・候補を問わず）を選ぶ
  for(const s of all)for(const q of s.pts){const d=Math.hypot(x-(W-q.w/2-(scrollX-q.c)),y-(q.y+(q.h||3)/2));if(d<bd){bd=d;hit=s;}}
@@ -435,13 +446,13 @@ function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
  if(!f){lastF=0;{const T0=performance.now();if(T0-ptx>120){ptx=T0;$('pnow').textContent='基音なし'+(pwhy?'：'+pwhy:'');}}$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);showCen(0);return;}
  const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);
- const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';plog.push([tn(),m]);tgt(m);
+ const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';const tq=tn(),okp=pOk(sg,tq);if(okp){if(sg.pl){for(const e of sg.pl)plog.push(e);sg.pl=null;}plog.push([tq,m]);}else(sg.pl||(sg.pl=[])).push([tq,m]);tgt(m);
  showCen(f);const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
- if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
+ if(stable&&sg.ok){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
  xfr++;for(let i=1;i<cands.length;i++){const cf=cands[i].f;if(cf>=lo&&cf<=hi){const cm=69+12*Math.log2(cf/440),ch=Math.max(1,pwd()-1),y2=Math.round(yf(cf,lo,hi))-Math.floor(ch/2),sx=xtrack(cm,tn(),CC[i]);sx.pts.push({c:scrollX,w:sp_*2,y:y2,h:ch,m:cm});sctx.globalAlpha=alp('calp');sctx.fillStyle=CC[i];sctx.fillRect(W-sp_*2,y2,sp_*2,ch);sctx.globalAlpha=1;}}
- if(f>=lo&&f<=hi){const ph=pwd(),y=Math.round(yf(f,lo,hi))-Math.floor(ph/2),sl=sg&&sg.sel;if(sg)sg.pts.push({c:scrollX,w:sp_*2,y,h:ph,m});sctx.globalAlpha=alp('palp');sctx.fillStyle=CY;sctx.fillRect(W-sp_*2,y,sp_*2,ph);sctx.globalAlpha=1;}
+ if(f>=lo&&f<=hi){const ph=pwd(),y=Math.round(yf(f,lo,hi))-Math.floor(ph/2),sl=sg&&sg.sel;sg.pts.push({c:scrollX,w:sp_*2,y,h:ph,m});if(okp){sctx.globalAlpha=alp('palp');sctx.fillStyle=CY;for(let i=sg.pd;i<sg.pts.length;i++){const q=sg.pts[i],x=W-q.w-(scrollX-q.c);if(x>-q.w)sctx.fillRect(x,q.y,q.w,q.h);}sctx.globalAlpha=1;sg.pd=sg.pts.length;}}
 }
 requestAnimationFrame(frame);
 // オーバーレイ（マーク・カーソル）
@@ -1028,7 +1039,7 @@ $('trvid').addEventListener('click',async()=>{
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','pmd','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
