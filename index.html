@@ -52,6 +52,8 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <label>解析する音声<select id="src"><option value="video">動画</option><option value="mic">マイク</option><option value="mix">動画＋マイク</option></select></label>
 <label>再生速度<select id="rate"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
 <label><input type="checkbox" id="lg">対数軸</label>
+<label title="息のノイズの帯を消して、細い線（ホイッスル）だけを表示します"><input type="checkbox" id="ton">細線のみ</label>
+<label>細線しきい値(dB)<input type="number" id="tonthr" value="12" min="3" max="40"></label>
 <label><input type="checkbox" id="nron">ノイズ除去</label>
 <label>除去の強さ(dB)<input type="number" id="nrs" value="20" min="6" max="40"></label>
 <button id="nrl">ノイズを覚える(2秒)</button><small id="nrm"></small>
@@ -261,6 +263,21 @@ function range(){
 }
 function clear(){sctx.fillStyle='#000';sctx.fillRect(0,0,W,H);segs=[];cur=null;cand=null;selSeg=null;xs=[];xa=[];}
 clear();
+let tonBuf=null;
+// 細い線だけ強調: 両側の平均(高いほう)より何dB高いか。広い帯の端はほぼ0になる
+function tonal(d,sr){
+ const n=d.length,bh=sr/2/n,w=Math.max(3,Math.round(500/bh)),g=Math.max(2,Math.round(60/bh));
+ const P=new Float64Array(n+1);for(let i=0;i<n;i++)P[i+1]=P[i]+(isFinite(d[i])?Math.max(d[i],-140):-140);
+ if(!tonBuf||tonBuf.length!==n)tonBuf=new Float32Array(n);
+ for(let i=0;i<n;i++){
+  const l1=i-g,l0=Math.max(0,l1-w),r0=i+g+1,r1=Math.min(n,r0+w);
+  const hl=l1>l0,hr=r1>r0;
+  const ml=hl?(P[l1]-P[l0])/(l1-l0):-1e9,mr=hr?(P[r1]-P[r0])/(r1-r0):-1e9;
+  const ref=Math.max(ml,mr);
+  tonBuf[i]=ref<-1e8?0:(isFinite(d[i])?d[i]:-140)-ref;
+ }
+ return tonBuf;
+}
 function frame(){
  requestAnimationFrame(frame);
  if(!an||!active())return;
@@ -269,10 +286,14 @@ function frame(){
  const sp_=Math.max(1,Math.min(8,+$('speed').value||2));
  sctx.drawImage(sp,-sp_,0);
  const img=sctx.createImageData(sp_,H);
+ const tonOn=$('ton').checked,ex=tonOn?tonal(data,ac.sampleRate):null,tthr=+$('tonthr').value||12;
  for(let y=0;y<H;y++){
   const f=fy(y,lo,hi);
   const bin=Math.min(n-1,Math.round(f/nyq*n));
-  let t=(data[bin]+rg+gain)/rg;t=t<0?0:t>1?1:t;
+  let t;
+  if(ex){const b1=bin,b0=Math.max(0,Math.min(b1,Math.round(fy(Math.min(y+1,H-1),lo,hi)/nyq*n)));let m=-1e9;for(let k=b0;k<=b1;k++)if(ex[k]>m)m=ex[k];t=(m-tthr)/30+.25;if(m<tthr)t=0;}
+  else t=(data[bin]+rg+gain)/rg;
+  t=t<0?0:t>1?1:t;
   const c=lut[Math.round(t*255)];
   for(let x=0;x<sp_;x++){const i=(y*sp_+x)*4;img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=255;}
  }
