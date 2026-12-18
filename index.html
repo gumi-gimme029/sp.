@@ -18,6 +18,7 @@ h1{font-size:18px;margin:0}
 video{width:100%;max-height:42vh;background:#000;border-radius:8px;display:block}
 .stage{position:relative}
 canvas{width:100%;height:320px;display:block;background:#000;border-radius:8px}
+#fcen{position:absolute;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:.2;color:#fff;font:700 clamp(32px,9vw,80px) ui-monospace,Menlo,Consolas,monospace;white-space:pre;z-index:2}
 #ov{position:absolute;left:12px;top:12px;width:calc(100% - 24px);background:transparent;pointer-events:auto}
 .set{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
 label{display:flex;gap:6px;align-items:center;font-size:13px}
@@ -44,6 +45,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <div class="card stage">
 <canvas id="sp" width="1100" height="320"></canvas>
 <canvas id="ov" width="1100" height="320"></canvas>
+<div id="fcen"></div>
 </div>
 <div class="card set bar">
 <button id="mic">マイク開始</button>
@@ -364,6 +366,13 @@ function detectS0(lo,hi){
   const fs=all.filter(c=>c.st).filter(notH).map(c=>c.f);
   if(fs.length){f0=mode==='hi'?Math.max(...fs):Math.min(...fs);return f0;}
  }
+ // 高音対策：倍音の和は低い周波数ほど有利なので、足し合わせの対象外になる高音(約11kHz以上)の単音が
+ // 全体のピーク付近で、選ばれた基音よりはっきり強ければ、そちらを基音にする（息・ノイズ混じりの高音向け）
+ if(mode==='spl'){
+  const lv0=pk2(f0/bh);
+  const hs=all.filter(c=>c.st).filter(notH).filter(c=>{const r=c.f/f0,q=Math.round(r);return r>1.04&&c.db>=peak-6&&c.db>lv0+6&&!(q>=2&&q<=6&&Math.abs(r-q)<0.04*q);}).sort((p,q)=>q.db-p.db);
+  if(hs.length)return hs[0].f;
+ }
  // 範囲より下に本当の基音(1/2〜1/4)があれば、これは倍音なので除外
  const th=Math.max(pthv(),20),mean=sum/(k1-k0+1);
  const pk=x=>{const kc=Math.round(x);let m=-1e9;for(let i=kc-1;i<=kc+1;i++)if(i>0&&i<n&&data[i]>m)m=data[i];return m;};
@@ -416,12 +425,18 @@ ov.addEventListener('click',e=>{
  const fm=440*Math.pow(2,(hit.sum/hit.n-69)/12);
  $('hold').textContent='保持 '+(hit.t1-hit.t0).toFixed(2)+' 秒　平均 '+fm.toFixed(1)+' Hz  '+noteLong(fm);analyze(hit);
 });
+let fcT=0,fcS='';
+function fmt3(f){const t=f.toPrecision(3);return t.includes('e')?String(Number(t)):t;}
+function showCen(f){const e=$('fcen'),o=$('ov');
+ const t=f?fmt3(f):'';if(f)fcT=performance.now();else if(performance.now()-fcT<400)return;
+ if(t===fcS)return;fcS=t;e.textContent=t;
+ e.style.left=o.offsetLeft+'px';e.style.top=o.offsetTop+'px';e.style.width=o.offsetWidth+'px';e.style.height=o.offsetHeight+'px';}
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
- if(!f){lastF=0;{const T0=performance.now();if(T0-ptx>120){ptx=T0;$('pnow').textContent='基音なし'+(pwhy?'：'+pwhy:'');}}$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);return;}
+ if(!f){lastF=0;{const T0=performance.now();if(T0-ptx>120){ptx=T0;$('pnow').textContent='基音なし'+(pwhy?'：'+pwhy:'');}}$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);showCen(0);return;}
  const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);
  const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';plog.push([tn(),m]);tgt(m);
- const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
+ showCen(f);const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
