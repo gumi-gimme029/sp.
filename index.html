@@ -508,14 +508,14 @@ function load(f){
  if(!f)return;
  if(url)URL.revokeObjectURL(url);
  url=URL.createObjectURL(f);fbase=f.name.replace(/\.[^.]+$/,'');v.src=url;clear();setup();plog=[];lvl=[];overview(f);
- v.play().catch(()=>{});
+ v.play().catch(()=>{$('msg').textContent='再生ボタンを押すとスペクトログラムが流れます';});
 }
 $('file').addEventListener('change',e=>load(e.target.files[0]));
 const drop=$('drop');
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
 document.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
-v.addEventListener('play',()=>{setup();if(ac.state==='suspended')ac.resume();});
+v.addEventListener('play',()=>{if($('msg').textContent.startsWith('再生ボタン'))$('msg').textContent='';setup();if(ac.state==='suspended')ac.resume();});
 v.addEventListener('seeked',()=>{if(lj)lj=false;else clear();});
 $('src').addEventListener('change',applySrc);
 $('preset').addEventListener('click',()=>{pmin=1e9;pmax=0;lastF=0;$('prange').textContent='';});
@@ -610,20 +610,32 @@ function drawFm(){
 function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
  for(let l=2;l<=n;l<<=1){const a=-2*Math.PI/l,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=l){let cr=1,ci=0;for(let j=0;j<l/2;j++){const u=i+j,w=u+l/2,tr=re[w]*cr-im[w]*ci,ti=re[w]*ci+im[w]*cr;re[w]=re[u]-tr;im[w]=im[u]-ti;re[u]+=tr;im[u]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t;}}}}
 const ovw=$('ovw'),ox=ovw.getContext('2d');
+let gainTouched=false;
+$('gain').addEventListener('input',()=>{gainTouched=true;});
 async function overview(f){
  ox.fillStyle='#000';ox.fillRect(0,0,1100,80);abuf=null;$('ovt').textContent='全体を解析中…';
  try{
   const b=await new OfflineAudioContext(1,1,48000).decodeAudioData(await f.arrayBuffer());abuf=b;
-  const d=b.getChannelData(0),sr=b.sampleRate,N=2048,hiF=Math.min(+$('fmax').value||8000,sr/2),gain=+$('gain').value,rg=+$('range').value||90;
-  const img=ox.createImageData(1100,80),re=new Float64Array(N),im=new Float64Array(N);
+  const d=b.getChannelData(0),sr=b.sampleRate,N=2048,hiF=Math.min(+$('fmax').value||sr/2,sr/2),rg=+$('range').value||90;
+  const re=new Float64Array(N),im=new Float64Array(N),L=new Float32Array(1100*80),cm=new Float32Array(1100);
   for(let x=0;x<1100;x++){
    const c=Math.floor((x+.5)/1100*d.length)-N/2;
    for(let i=0;i<N;i++){const q=c+i;re[i]=(q>=0&&q<d.length?d[q]:0)*(.5-.5*Math.cos(2*Math.PI*i/N));im[i]=0;}
    fft(re,im);
-   for(let y=0;y<80;y++){const k=Math.min(N/2-1,Math.round((1-y/79)*hiF/(sr/2)*N/2)),m=Math.hypot(re[k],im[k]);
-    let t=(20*Math.log10(m/N+1e-9)+rg+gain)/rg;t=t<0?0:t>1?1:t;const col=lut[Math.round(t*255)],o=(y*1100+x)*4;img.data[o]=col[0];img.data[o+1]=col[1];img.data[o+2]=col[2];img.data[o+3]=255;}
+   let mx=-200;
+   for(let y=0;y<80;y++){const k=Math.min(N/2-1,Math.round((1-y/79)*hiF/(sr/2)*N/2)),db=20*Math.log10(Math.hypot(re[k],im[k])/N+1e-9);L[y*1100+x]=db;if(db>mx)mx=db;}
+   cm[x]=mx;
   }
-  ox.putImageData(img,0,0);$('ovt').textContent='全体像 0〜'+Math.round(hiF)+' Hz（クリックでシーク）';
+  // 小さい録音でも見えるようにゲインを自動調整（手動で変更済みなら触らない・上げる方向のみ）
+  let note='';
+  if(!gainTouched){
+   const sorted=Array.from(cm).sort((a,b)=>a-b),level=sorted[Math.floor(sorted.length*.95)];
+   const need=Math.max(0,Math.min(80,Math.round(-0.4*rg-level)));
+   if(isFinite(level)&&need>+$('gain').value){$('gain').value=need;note='　ゲイン自動調整 +'+need+' dB';}
+  }
+  const gain=+$('gain').value,img=ox.createImageData(1100,80);
+  for(let i=0;i<L.length;i++){let t=(L[i]+rg+gain)/rg;t=t<0?0:t>1?1:t;const col=lut[Math.round(t*255)],o=i*4;img.data[o]=col[0];img.data[o+1]=col[1];img.data[o+2]=col[2];img.data[o+3]=255;}
+  ox.putImageData(img,0,0);$('ovt').textContent='全体像 0〜'+Math.round(hiF)+' Hz（クリックでシーク）'+note;
  }catch(e){$('ovt').textContent='全体解析できませんでした: '+(e.message||e.name);}
 }
 ovw.addEventListener('click',e=>{const r=ovw.getBoundingClientRect();if(v.duration)v.currentTime=(e.clientX-r.left)/r.width*v.duration;});
