@@ -52,6 +52,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <label>解析する音声<select id="src"><option value="video">動画</option><option value="mic">マイク</option><option value="mix">動画＋マイク</option></select></label>
 <label>再生速度<select id="rate"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
 <label><input type="checkbox" id="lg">対数軸</label>
+<label>音名表記<select id="edo"><option value="12">12平均律</option><option value="72">72edo</option></select></label>
 <label title="息のノイズの帯を消して、細い線（ホイッスル）だけを表示します"><input type="checkbox" id="ton">細線のみ</label>
 <label>細線しきい値(dB)<input type="number" id="tonthr" value="12" min="3" max="40"></label>
 <label><input type="checkbox" id="nron">ノイズ除去</label>
@@ -112,6 +113,8 @@ F4     ― Hz   F5     ― Hz   F6     ― Hz</div><small>0〜20000Hz（低域�
 <label>レンジ<input type="number" id="range" value="90" min="10"></label>
 <label>速度(px/フレーム)<input type="number" id="speed" value="2" min="1" max="8"></label>
 <label><input type="checkbox" id="note" checked>音名を表示</label>
+<label>72edoの綴り<select id="spl72"><option value="s">♯系を優先</option><option value="b">♭系を優先</option><option value="n">幹音に近い方</option></select></label>
+<small>72edo(1段=16.7セント): v ^ =∓1段、d^ ｷv =∓2、d ｷ =∓3、dv ｷ^ =∓4、b^ #v =∓5、b # =∓6、bv #^ =∓7</small>
 <label>選択中の色<input type="color" id="selc" value="#ffd400" style="width:40px;height:26px;padding:0;border:1px solid var(--line);background:none"></label></div>
 <h3>基音</h3><div class="set">
 <label><input type="checkbox" id="prf" checked>低音を波形で精密化(500Hz未満)</label>
@@ -466,9 +469,9 @@ function showCen(f){const e=$('fcen'),o=$('ov');
 function updatePitch(sp_,lo,hi){
  const f=detectS(lo,hi);
  if(!f){lastF=0;{const T0=performance.now();if(T0-ptx>120){ptx=T0;$('pnow').textContent='基音なし'+(pwhy?'：'+pwhy:'');}}$('pnow').style.opacity=.35;$('pcd').style.opacity=.35;tgt(null);showCen(0);return;}
- const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);
- const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c+50))+'%';const tq=tn(),okp=pOk(sg,tq);if(okp){if(sg.pl){for(const e of sg.pl)plog.push(e);sg.pl=null;}plog.push([tq,m]);}else(sg.pl||(sg.pl=[])).push([tq,m]);tgt(m);
- showCen(f);const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
+ const m=69+12*Math.log2(f/440),r=snapM(m),c=Math.round((m-r)*100);
+ const sg=track(m,tn());$('tn').style.left=Math.max(0,Math.min(100,c*(E72()?6:1)+50))+'%';const tq=tn(),okp=pOk(sg,tq);if(okp){if(sg.pl){for(const e of sg.pl)plog.push(e);sg.pl=null;}plog.push([tq,m]);}else(sg.pl||(sg.pl=[])).push([tq,m]);tgt(m);
+ showCen(f);const T_=performance.now();$('pnow').style.opacity=1;if(T_-ptx>120){ptx=T_;$('pnow').textContent='基音 '+f.toFixed(1).padStart(7)+' Hz  '+noteName(f).padEnd(E72()?6:3)+' '+(c>=0?'+':'-')+String(Math.abs(c)).padStart(2)+' セント';$('pnl').textContent=noteLong(f)+'　['+hn(m)+']';$('pcd').style.opacity=1;$('pcd').innerHTML=cands.map((c,i)=>'<span><span style="color:'+CC[i]+'">■</span> '+(i+1)+'. '+noteName(c.f)+' '+c.f.toFixed(1)+'Hz</span>').join('');}
  const stable=lastF&&Math.abs(f/lastF-1)<0.03;lastF=f;
  if(stable&&sg.ok){pmin=Math.min(pmin,f);pmax=Math.max(pmax,f);
   $('prange').textContent='最低 '+pmin.toFixed(1)+' Hz '+noteName(pmin)+' / 最高 '+pmax.toFixed(1)+' Hz '+noteName(pmax);}
@@ -478,18 +481,32 @@ function updatePitch(sp_,lo,hi){
 requestAnimationFrame(frame);
 // オーバーレイ（マーク・カーソル）
 const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-function noteName(f){if(f<=0)return'';const m=Math.round(69+12*Math.log2(f/440));return names[((m%12)+12)%12]+(Math.floor(m/12)-1);}
+// ===== 72edo表記 =====
+const E72=()=>$('edo').value==='72';
+const NAT=[0,2,4,5,7,9,11],ACC=['bv','b','b^','dv','d','d^','v','','^','ｷv','ｷ','ｷ^','#v','#','#^']; // 添字=段数+7
+// k=MIDI番号×6(72edoの段)。幹音から±7段以内の綴りを、設定の優先順で返す
+function spell72(k){
+ const o=[],q=Math.floor(k/72);
+ for(let j=q-1;j<=q+1;j++)NAT.forEach((p,i)=>{const L='CDEFGAB'[i],nat=12*j+p,d=k-nat*6;
+  if(d<-7||d>7||((L==='E'||L==='B')&&d>3)||((L==='C'||L==='F')&&d<-3))return;
+  o.push({L,acc:ACC[d+7],d,nat,o:j-1});});
+ const md=$('spl72').value,rank=x=>md==='n'?Math.abs(x.d)*2+(x.d<0?1:0):(md==='b'?x.d>0:x.d<0)?100+Math.abs(x.d):Math.abs(x.d);
+ return o.sort((a,b)=>rank(a)-rank(b));
+}
+const snapM=m=>E72()?Math.round(m*6)/6:Math.round(m);
+function noteName(f){if(f<=0)return'';if(E72()){const s=spell72(Math.round((69+12*Math.log2(f/440))*6))[0];return s.L+s.acc+s.o;}const m=Math.round(69+12*Math.log2(f/440));return names[((m%12)+12)%12]+(Math.floor(m/12)-1);}
 // 音名の別表記: E5 / E⁵ / E’’’’’ / hihihiE 、 ,,,,,C / lowlowlowlowC / C-1
 function noteLong(f){
  if(f<=0)return'';
- const m=Math.round(69+12*Math.log2(f/440)),o=Math.floor(m/12)-1,n=names[((m%12)+12)%12];
+ let m=Math.round(69+12*Math.log2(f/440)),o=Math.floor(m/12)-1,n=names[((m%12)+12)%12],alt=[];
+ if(E72()){const [s,...r]=spell72(Math.round((69+12*Math.log2(f/440))*6));m=s.nat;o=s.o;n=s.L+s.acc;alt=r.map(x=>x.L+x.acc+x.o);}
  const sup=String(o-3).replace(/-/g,'⁻').replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
  const forms=[n+o];
  if(o>=4){forms.push(n+sup,n.toLowerCase()+'’'.repeat(o-3));}
  else{if(o===3)forms.push(n.toLowerCase());else{forms.push(','.repeat(Math.max(0,2-o))+n);if(o<2)forms.push(n[0].repeat(3-o)+n.slice(1));}}
  const g=Math.floor((m-45)/12);
  if(g<0)forms.push('low'.repeat(-g)+n);else if(g<2)forms.push('Mid'+(g+1)+n);else forms.push('hi'.repeat(g-1)+n);
- return forms.join(' / ');
+ return forms.concat(alt).join(' / ');
 }
 let mouse=null;
 setInterval(()=>{if(ovSel&&!selSeg){ovSel=false;drawOv();}},200);
@@ -508,7 +525,9 @@ function drawOv(){
   for(let m=m0;m<=m1;m++){const pc=((m%12)+12)%12;if(pc%st)continue;
    const f=440*Math.pow(2,(m-69)/12),y=yf(f,lo,hi);
    octx.strokeStyle=pc===0?'rgba(255,255,255,.28)':'rgba(255,255,255,.14)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
-   octx.fillStyle=pc===0?'#ddd':'#999';octx.fillText(noteName(f),W-38,y-3);}
+   octx.fillStyle=pc===0?'#ddd':'#999';octx.fillText(noteName(f),W-52,y-3);}
+  if(E72()&&pps>=60)for(let k=Math.ceil(m0*6-5);k<=m1*6+5;k++){if(k%6===0)continue;const f=440*Math.pow(2,(k/6-69)/12);if(f<a||f>hi)continue;const y=yf(f,lo,hi);
+   octx.strokeStyle='rgba(255,255,255,.07)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#777';octx.fillText(noteName(f),W-52,y-1);}
  }
  if(selSeg){octx.fillStyle=$('selc').value||YE;for(const q of selSeg.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w&&x<W)octx.fillRect(x,q.y,q.w,Math.max(3,q.h||3));}}
  if(mouse){
@@ -665,17 +684,18 @@ v.addEventListener('seeked',()=>{plog=plog.filter(e=>e[0]<v.currentTime);});
 // スロー再生
 $('rate').addEventListener('change',()=>{v.preservesPitch=v.webkitPreservesPitch=true;v.playbackRate=+$('rate').value;});
 // ピアノロール / MIDI
-function notes(){const o=[];let c=null;for(const [t,m] of plog){const r=Math.round(m);if(c&&c.n===r&&t-c.e<.2)c.e=t;else{if(c&&c.e-c.s>=.1)o.push(c);c={n:r,s:t,e:t};}}if(c&&c.e-c.s>=.1)o.push(c);return o;}
+function notes(){const o=[];let c=null;for(const [t,m] of plog){let r=snapM(m);if(E72()&&c&&Math.abs(m-c.n)<.7/6)r=c.n;if(c&&c.n===r&&t-c.e<.2)c.e=t;else{if(c&&c.e-c.s>=.1)o.push(c);c={n:r,s:t,e:t};}}if(c&&c.e-c.s>=.1)o.push(c);return o;}
 const pr=$('pr');
 function drawPr(){
- const box=$('prw'),ns=notes(),PX=80,ROW=12,end=ns.length?Math.max(...ns.map(x=>x.e)):0;
+ const box=$('prw'),ns=notes(),PX=80,x72=E72(),ROW=x72?18:12,end=ns.length?Math.max(...ns.map(x=>x.e)):0;
  const atEnd=box.scrollLeft+box.clientWidth>=box.scrollWidth-20;
  const a=15,b=137,Hh=(b-a+1)*ROW,Wd=Math.max(box.clientWidth,Math.ceil(end*PX)+40);
  if(pr.width!==Wd)pr.width=Wd;if(pr.height!==Hh)pr.height=Hh;pr.style.width=Wd+'px';pr.style.height=Hh+'px';
  const c=pr.getContext('2d'),Y=m=>(b-m)*ROW;c.fillStyle='#000';c.fillRect(0,0,Wd,Hh);c.font='11px sans-serif';
  for(let m=a;m<=b;m++){const k=((m%12)+12)%12;if([1,3,6,8,10].includes(k)){c.fillStyle='#111';c.fillRect(0,Y(m),Wd,ROW);}if(k===0){c.fillStyle='#333';c.fillRect(0,Y(m)+ROW-1,Wd,1);}}
  for(let t=0;t*PX<Wd;t++){c.fillStyle=t%5?'#1c1c1c':'#444';c.fillRect(t*PX,0,1,Hh);if(t%5===0){c.fillStyle='#888';c.fillText(t+'s',t*PX+3,box.scrollTop+11);}}
- c.fillStyle=CY;for(const x of ns)c.fillRect(x.s*PX,Y(x.n)+1,Math.max(2,(x.e-x.s)*PX),ROW-2);
+ c.fillStyle=CY;for(const x of ns){const w=Math.max(2,(x.e-x.s)*PX);if(!x72){c.fillRect(x.s*PX,Y(x.n)+1,w,ROW-2);continue;}
+  const y=Y(x.n)+ROW/2;c.fillRect(x.s*PX,y-2,w,4);if(w>=34)c.fillText(noteName(mf(x.n)),x.s*PX,y-4);}
  c.fillStyle='#aaa';for(let m=a;m<=b;m++)if(m%12===0)c.fillText('C'+(m/12-1)+' '+Math.round(440*Math.pow(2,(m-69)/12))+'Hz',box.scrollLeft+3,Y(m)+ROW-2);
  if(!ns.length&&!pr.dataset.i&&box.clientHeight){box.scrollTop=Y(60)-box.clientHeight/2;pr.dataset.i=1;}
  if(atEnd&&ns.length&&performance.now()-pu>4000){const L=ns[ns.length-1].n,y=Y(L);if(L!==lastN&&(y<box.scrollTop||y>box.scrollTop+box.clientHeight-ROW))box.scrollTop=y-box.clientHeight/2;lastN=L;box.scrollLeft=box.scrollWidth;}
@@ -686,10 +706,11 @@ setInterval(drawPr,500);
 function vl(n){const b=[n&127];while(n>>=7)b.unshift((n&127)|128);return b;}
 $('midi').addEventListener('click',()=>{
  const ns=notes();if(!ns.length){$('msg').textContent='記録された音がありません';return;}
- const ev=[];for(const x of ns){ev.push([x.s,1,x.n]);ev.push([x.e,0,x.n]);}
+ const ev=[];for(const x of ns){const k=Math.round(x.n),pb=E72()?8192+Math.round((x.n-k)*4096):null;ev.push([x.s,1,k,pb]);ev.push([x.e,0,k]);}
  ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
  const tk=[0,255,81,3,7,161,32];let last=0;
- for(const [t,on,n] of ev){const tick=Math.round(t*960);tk.push(...vl(Math.max(0,tick-last)),on?0x90:0x80,Math.max(0,Math.min(127,n)),on?90:0);last=Math.max(last,tick);}
+ if(E72())tk.push(0,176,101,0,0,176,100,0,0,176,6,2,0,176,38,0); // ベンド幅を±2半音に指定
+ for(const [t,on,n,pb] of ev){const tick=Math.round(t*960);let dt=Math.max(0,tick-last);if(pb!=null){tk.push(...vl(dt),0xE0,pb&127,pb>>7&127);dt=0;}tk.push(...vl(dt),on?0x90:0x80,Math.max(0,Math.min(127,n)),on?90:0);last=Math.max(last,tick);}
  tk.push(0,255,47,0);const L=tk.length;
  dl(new Blob([new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,L>>24&255,L>>16&255,L>>8&255,L&255,...tk])],{type:'audio/midi'}),'pitch.mid');
 });
@@ -712,8 +733,8 @@ function drawLv(){
 // ===== 声域 =====
 let rl=[];try{rl=JSON.parse(localStorage.getItem('spec_range')||'[]');}catch(e){rl=[];}
 function rsave(){try{localStorage.setItem('spec_range',JSON.stringify(rl));}catch(e){$('msg').textContent='声域を保存できません（この環境では保存が許可されていません）';}}
-function nc(m){const r=Math.round(m),c=Math.round((m-r)*100);return noteName(mf(r))+(c?(c>0?'+':'')+c+'¢':'');}
-function hn(m){const r=Math.round(m),o=Math.floor((r-9)/12)-1,n=names[((r%12)+12)%12];return(o>=4?'hi'.repeat(o-3):o===3?'mid2':o===2?'mid1':'low'.repeat(2-o))+n;}
+function nc(m){const r=snapM(m),c=Math.round((m-r)*100);return noteName(mf(r))+(c?(c>0?'+':'')+c+'¢':'');}
+function hn(m){let r=Math.round(m),n=names[((r%12)+12)%12];if(E72()){const s=spell72(Math.round(m*6))[0];r=s.nat;n=s.L+s.acc;}const o=Math.floor((r-9)/12)-1;return(o>=4?'hi'.repeat(o-3):o===3?'mid2':o===2?'mid1':'low'.repeat(2-o))+n;}
 function rangeInfo(){if(!rl.length)return null;return{lo:Math.min(...rl.map(x=>x.lo)),hi:Math.max(...rl.map(x=>x.hi)),hold:Math.max(...rl.map(x=>x.hold))};}
 const RG=[['地声系',['地声','チェスト','ミックス','がなり+チェスト','がなり+ミックス']],
 ['裏声系',['裏声','ファルセット','ヘッドボイス','スーパーヘッドボイス']],
@@ -797,9 +818,9 @@ function csvRows(t){const rows=[];let r=[],c='',q=false;
   else if(ch==='"')q=true;else if(ch===','){r.push(c);c='';}
   else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';if(r.some(x=>x!==''))rows.push(r);r=[];}else c+=ch;}
  r.push(c);if(r.some(x=>x!==''))rows.push(r);return rows;}
-function n2m(x){x=String(x||'').trim().replace('♯','#').replace('♭','b').replace('−','-');
- const m=x.match(/^([A-Ga-g])([#b]?)(-?\d+)(?:\s*([+-])\s*(\d+)\s*¢?)?$/);if(!m)return null;
- const b={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1].toUpperCase()]+(m[2]==='#'?1:m[2]==='b'?-1:0);
+function n2m(x){x=String(x||'').trim().replace('♯','#').replace('♭','b').replace('−','-').replace('キ','ｷ');
+ const m=x.match(/^([A-Ga-g])(bv|b\^|b|dv|d\^|d|ｷv|ｷ\^|ｷ|#v|#\^|#|v|\^)?(-?\d+)(?:\s*([+-])\s*(\d+)\s*¢?)?$/);if(!m)return null;
+ const b={C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1].toUpperCase()]+(ACC.indexOf(m[2]||'')-7)/6;
  return 12*(+m[3]+1)+b+(m[4]?(m[4]==='-'?-1:1)*(+m[5])/100:0);}
 const h2m=x=>{const f=parseFloat(x);return f>0?69+12*Math.log2(f/440):null;};
 $('rimp').addEventListener('click',()=>$('rfile').click());
@@ -876,7 +897,7 @@ $('bake').addEventListener('click',async()=>{
    const nw=tn(),l=plog[plog.length-1];
    if(l&&nw-l[0]<.4){
     lastSeen=nw;const ms=[];for(let i=plog.length-1;i>=0&&plog[i][0]>=nw-.3&&ms.length<40;i--)ms.push(plog[i][1]);
-    ms.sort((a,b)=>a-b);const cm=ms[ms.length>>1],r=Math.round(cm);
+    ms.sort((a,b)=>a-b);const cm=ms[ms.length>>1],r=snapM(cm);
     if(r!==cd){cd=r;cdT=nw;}
     if(sn==null)sn=r;else if(r!==sn&&nw-cdT>=.25){const dj=Math.abs(r-sn);if(dj>=2&&dj<=capLim){trF=sn;trT=nw;}else if(dj>capLim)trF=null;sn=r;}
     const tr=trF!=null&&nw-trT<1.8,t=hn(sn),f=mf(cm),t2=noteName(f)+'  '+f.toFixed(0)+' Hz';
@@ -904,7 +925,11 @@ setInterval(()=>{if(la==null||lbT==null)return;
  if(!v.paused&&v.currentTime>=lbT){lj=true;v.currentTime=la;}
  const d=v.duration;if(d){const r=$('lrg');r.style.display='';r.style.left='calc(12px + (100% - 24px)*'+(la/d)+')';r.style.width='calc((100% - 24px)*'+((lbT-la)/d)+')';}},40);
 // ===== ターゲット音練習 =====
-const tsel=$('tgn');for(let m=15;m<=137;m++){const o=document.createElement('option');o.value=m;o.textContent=noteName(mf(m))+' ('+mf(m).toFixed(1)+'Hz)';tsel.appendChild(o);}tsel.value=69;
+const tsel=$('tgn');
+function tgFill(val){const d=E72()?6:1;tsel.textContent='';
+ for(let k=15*d;k<=137*d;k++){const m=k/d,o=document.createElement('option');o.value=m;o.textContent=noteName(mf(m))+' ('+mf(m).toFixed(1)+'Hz)';tsel.appendChild(o);}
+ tsel.value=Math.round((+val||69)*d)/d;}
+tgFill(69);
 let tg={on:false,acc:0,out:0,t:0,errs:[],ok:0,tries:0},osc=null;
 function tgStart(){tg.on=true;tg.acc=0;tg.out=0;tg.errs=[];tg.t=performance.now()/1000;tg.tries++;$('tgb').textContent='中止';$('tgm').textContent='声を出してください…';}
 function tgt(m){
@@ -916,7 +941,7 @@ function tgt(m){
  if(tg.acc>=need){tg.on=false;tg.ok++;$('tgb').textContent='開始';$('tgm').textContent='成功！ 平均誤差 '+(tg.errs.reduce((a,b)=>a+b,0)/tg.errs.length).toFixed(1)+'¢（成功 '+tg.ok+' / 挑戦 '+tg.tries+'）';}
 }
 $('tgb').addEventListener('click',()=>{if(tg.on){tg.on=false;$('tgb').textContent='開始';$('tgm').textContent='中止しました';}else tgStart();});
-$('tgr').addEventListener('click',()=>{const M=merged(),q=M.length?M[Math.floor(Math.random()*M.length)]:{lo:48,hi:72},a=Math.round(q.lo),b=Math.round(q.hi);tsel.value=Math.max(15,Math.min(137,a+Math.floor(Math.random()*(b-a+1))));if(osc)osc.frequency.value=mf(+tsel.value);tgStart();});
+$('tgr').addEventListener('click',()=>{const M=merged(),q=M.length?M[Math.floor(Math.random()*M.length)]:{lo:48,hi:72},d=E72()?6:1,a=Math.round(q.lo*d),b=Math.round(q.hi*d);tsel.value=Math.max(15,Math.min(137,(a+Math.floor(Math.random()*(b-a+1)))/d));if(osc)osc.frequency.value=mf(+tsel.value);tgStart();});
 tsel.addEventListener('change',()=>{if(osc)osc.frequency.value=mf(+tsel.value);});
 $('tgo').addEventListener('click',()=>{
  if(osc){osc.stop();osc=null;$('tgo').textContent='基準音を鳴らす';return;}
@@ -1072,16 +1097,19 @@ $('trvid').addEventListener('click',async()=>{
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','pmd','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','pmd','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs','edo','spl72'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
-try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});tgFill(o.tgn);}catch(e){}
 SID.forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,ssave)));
-$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));$('rty').dispatchEvent(new Event('change'));if(an)applyFFT();nrApply();clear();drawOv();});
+$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));edoApply();$('rty').dispatchEvent(new Event('change'));if(an)applyFFT();nrApply();clear();drawOv();});
 v.addEventListener('error',()=>{$('msg').textContent='このファイルは再生できません（形式がブラウザ非対応の可能性があります）';});
 v.addEventListener('loadedmetadata',()=>{$('msg').textContent='';});
 $('rty').dispatchEvent(new Event('change'));
+// 表記を切り替えたら、表示中の音名をすべて作り直す
+function edoApply(){tgFill(tsel.value);if(osc)osc.frequency.value=mf(+tsel.value);delete pr.dataset.i;fcS='';drawOv();drawRg();drawPr();drawHs();ssave();}
+['edo','spl72'].forEach(id=>$(id).addEventListener('change',edoApply));
 // ページ閲覧数（無料カウンターを順に試す。公開ページ以外では数えず表示だけ）
 (async()=>{
  const own=location.hostname==='gumi-gimme029.github.io';let c=false;
