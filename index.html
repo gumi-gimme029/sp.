@@ -275,7 +275,24 @@ function setup(){
  mg.connect(an);
  pa=ac.createAnalyser();pa.fftSize=8192;tbuf=new Float32Array(8192);vg.connect(pa);mg.connect(pa);
  const sil=ac.createGain();sil.gain.value=0;an.connect(sil);pa.connect(sil);sil.connect(ac.destination);
- applyFFT();applySrc();nrLoad();
+ fallbackTap();applyFFT();applySrc();nrLoad();
+}
+// iPadのSafariなどでは、再生音が解析ノードに届かず無音になることがある。
+// その時は、読み込み済みの音声(abuf)の再生位置から直接計算する（再生速度を変えても高さは変わらない）
+function fallbackTap(){
+ const oT=an.getFloatTimeDomainData.bind(an),oF=an.getFloatFrequencyData.bind(an),oP=pa.getFloatTimeDomainData.bind(pa),probe=new Float32Array(32768);
+ const need=()=>{if(!abuf||v.paused||v.ended||$('src').value==='mic')return false;const b=probe.subarray(0,an.fftSize);oT(b);return b.every(x=>x===0);};
+ // k = 出力1サンプルあたりの abuf のサンプル数（1なら元の音声そのまま）。間は直線補間
+ const fill=(out,k=abuf.sampleRate/ac.sampleRate)=>{const n=out.length,end=v.currentTime*abuf.sampleRate,ch=[];
+  for(let c=0;c<abuf.numberOfChannels;c++)ch.push(abuf.getChannelData(c));
+  for(let i=0;i<n;i++){const p=end-(n-i)*k,j=Math.floor(p),f=p-j;let x=0;if(j>=0&&j+1<abuf.length)for(const d of ch)x+=d[j]*(1-f)+d[j+1]*f;out[i]=x/ch.length;}};
+ pa.getFloatTimeDomainData=out=>need()?fill(out):oP(out);
+ an.getFloatFrequencyData=out=>{if(!need())return oF(out);
+  const N=an.fftSize,re=new Float64Array(N),im=new Float64Array(N),t=new Float32Array(N);fill(t,1);
+  for(let i=0;i<N;i++){const p=2*Math.PI*i/N;re[i]=t[i]*(.42-.5*Math.cos(p)+.08*Math.cos(2*p));}
+  fft(re,im);const db=j=>20*Math.log10(Math.hypot(re[j],im[j])/N),r=ac.sampleRate/abuf.sampleRate;
+  // 元の音声のサンプルレートで計算し、画面側の周波数の並びに合わせる
+  for(let i=0;i<out.length;i++){const q=i*r,j=Math.floor(q),f=q-j;out[i]=j+1<N/2?db(j)*(1-f)+db(j+1)*f:-200;}};
 }
 function applySrc(){
  if(!vg)return;
