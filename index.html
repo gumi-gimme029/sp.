@@ -51,7 +51,7 @@ details h3{font-size:13px;margin:12px 0 6px;opacity:.7}
 <button id="mic">マイク開始</button>
 <label>解析する音声<select id="src"><option value="video">動画</option><option value="mic">マイク</option><option value="mix">動画＋マイク</option></select></label>
 <label>再生速度<select id="rate"><option>0.25</option><option>0.5</option><option>0.75</option><option selected>1</option></select></label>
-<label><input type="checkbox" id="lg">対数軸</label>
+<label><input type="checkbox" id="lg">対数軸</label><label><input type="checkbox" id="nlb">直線軸でも音名</label><label>スタイル<select id="vst"><option value="std">標準</option><option value="ff">解析グラフ風</option></select></label>
 <label>音名表記<select id="edo"><option value="12">12平均律</option><option value="72">72edo</option></select></label>
 <label title="息のノイズの帯を消して、細い線（ホイッスル）だけを表示します"><input type="checkbox" id="ton">細線のみ</label>
 <label>細線しきい値(dB)<input type="number" id="tonthr" value="12" min="3" max="40"></label>
@@ -142,9 +142,38 @@ let ovSel=false,segs=[],cur=null,cand=null,scrollX=0,selSeg=null,xs=[],xa=[],xfr
 const CY='#7fe3ff',YE='#ffd400',CC=[CY,'#7dff7d','#ff7ad9','#ffb04d','#a9a9ff','#ff6b6b','#e6ff6b','#cccccc'];
 // カラーマップ
 const lut=[];
-(function(){const st=[[0,[0,0,0]],[.25,[40,0,110]],[.5,[190,30,90]],[.75,[250,160,20]],[1,[255,255,230]]];
-for(let i=0;i<256;i++){const t=i/255;let k=1;while(k<st.length-1&&t>st[k][0])k++;
-const a=st[k-1],b=st[k],f=(t-a[0])/(b[0]-a[0]);lut.push(a[1].map((c,j)=>Math.round(c+(b[1][j]-c)*f)));}})();
+const PAL={std:[[0,[0,0,0]],[.25,[40,0,110]],[.5,[190,30,90]],[.75,[250,160,20]],[1,[255,255,230]]],
+ff:[[0,[0,0,0]],[.13,[0,0,73]],[.3,[66,0,116]],[.4,[137,0,118]],[.5,[191,0,61]],[.6,[236,0,0]],[.73,[255,104,0]],[.8,[255,185,0]],[.87,[255,240,37]],[1,[255,255,255]]]};
+function setPal(n){const st=PAL[n];lut.length=0;for(let i=0;i<256;i++){const t=i/255;let k=1;while(k<st.length-1&&t>st[k][0])k++;
+const a=st[k-1],b=st[k],f=(t-a[0])/(b[0]-a[0]);lut.push(a[1].map((c,j)=>Math.round(c+(b[1][j]-c)*f)));}}
+setPal('std');
+// 解析グラフ風: 余白に周波数・時間・dBFSの軸を描く
+const FF=()=>$('vst').value==='ff',PL=70,PT=18,PW=W-180,PH=H-48;
+let thist=[];
+const toPlot=(x,y)=>FF()?{x:Math.max(0,Math.min(W-1,(x-PL)*W/PW)),y:Math.max(0,Math.min(H-1,(y-PT)*H/PH))}:{x,y};
+function drawAxes(lo,hi){
+ const c=octx;c.save();c.font='11px monospace';c.lineWidth=1;c.strokeStyle=c.fillStyle='#bbb';
+ c.strokeRect(PL-.5,PT-.5,PW+1,PH+1);
+ c.textAlign='right';c.textBaseline='middle';
+ for(let i=0;i<=8;i++){const y=(H-1)*i/8,f=fy(y,lo,hi),Y=PT+y*PH/H;c.fillRect(PL-4,Y,4,1);c.fillText(Math.round(f)+'',PL-7,Y);}
+ c.textAlign='left';c.fillText('Hz',4,8);
+ c.textAlign='center';c.textBaseline='top';
+ const n=thist.length;
+ if(n>1){const px=(thist[n-1][1]-thist[0][1])/((thist[n-1][0]-thist[0][0])/1000);
+  if(px>0){const span=W/px,step=span>20?5:span>8?2:span>3?1:.5;
+   for(let t=0;t<=span;t+=step){const X=PL+PW*(1-t/span);c.fillRect(X,PT+PH,1,4);c.fillText(t?'-'+t+'s':'0s',X,PT+PH+7);}}}
+ if(LG()||$('nlb').checked){let ly=-99;const a=Math.max(lo,10),pps=PH/(12*Math.log2(hi/a)),st=!LG()?1:pps>=11?1:pps>=5.5?2:pps>=4?3:12;
+  c.textAlign='left';c.textBaseline='middle';
+  for(let m=Math.floor(69+12*Math.log2(hi/440)+1e-9);m>=Math.ceil(69+12*Math.log2(a/440)-1e-9);m--){const pc=m%12;if(pc%st)continue;
+   const Y=PT+yf(440*Math.pow(2,(m-69)/12),lo,hi)*PH/H;if(!LG()){if(Y-ly<9)continue;ly=Y;}
+   c.fillStyle=pc===0?'rgba(255,255,255,.35)':'rgba(255,255,255,.16)';c.fillRect(PL,Y,PW,1);
+   c.fillStyle=pc===0?'#fff':'#bbb';c.fillText(names[pc]+(Math.floor(m/12)-1),PL+PW+6,Y);}}
+ c.textAlign='center';c.textBaseline='top';
+ const bx=W-52;for(let y=0;y<PH;y++){const k=lut[Math.round((1-y/(PH-1))*255)];c.fillStyle='rgb('+k+')';c.fillRect(bx,PT+y,10,1);}
+ const g=+$('gain').value,r=+$('range').value||90;c.fillStyle='#bbb';c.textAlign='left';c.textBaseline='middle';
+ for(let i=0;i<=6;i++){c.fillText(String(Math.round(-g-r*i/6)),bx+14,PT+PH*i/6);}
+ c.textBaseline='top';c.fillText('dBFS',bx,PT+PH+7);c.restore();
+}
 // ===== ノイズ除去（覚えた雑音を周波数ごとに差し引く） =====
 function nrWorklet(){
  class NR extends AudioWorkletProcessor{
@@ -302,7 +331,8 @@ function frame(){
  }
  sctx.putImageData(img,W-sp_,0);
  scrollX+=sp_;
- if(selSeg)drawOv();
+ if(FF()){const T=performance.now();if(thist.length&&T-thist[thist.length-1][0]>500)thist=[];thist.push([T,scrollX]);if(thist.length>60)thist.shift();}
+ if(selSeg||FF())drawOv();
  if($('pitch').checked&&++fc%2===0)updatePitch(sp_,lo,hi);
  if(++fq%3===0)drawFm();lv();
 }
@@ -447,7 +477,7 @@ function paintSel(s){
  selSeg=s;if(s){s.sel=true;ovSel=true;}drawOv();
 }
 ov.addEventListener('click',e=>{
- const r=ov.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,col=scrollX-(W-1-x),pad=8;
+ const r=ov.getBoundingClientRect(),{x,y}=toPlot((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height),col=scrollX-(W-1-x),pad=8;
  const pr=segs.concat(cur?[cur]:[],cand?[cand]:[]).filter(s=>s.ok),all=pr.concat(xs,xa);
  let hit=null,bd=1e9;
  // まず線に近いもの（基音・候補を問わず）を選ぶ
@@ -511,22 +541,23 @@ function noteLong(f){
 let mouse=null;
 setInterval(()=>{if(ovSel&&!selSeg){ovSel=false;drawOv();}},200);
 function drawOv(){
- octx.clearRect(0,0,W,H);
+ octx.clearRect(0,0,W,H);octx.save();
+ if(FF()){octx.fillStyle='#000';octx.fillRect(0,0,W,H);octx.drawImage(sp,0,0,W,H,PL,PT,PW,PH);octx.translate(PL,PT);octx.scale(PW/W,PH/H);}
  const [lo,hi]=range();
  const yOf=f=>yf(f,lo,hi);
  octx.font='12px sans-serif';octx.lineWidth=1;
  ($('marks').value.split(/[\s,]+/).map(Number).filter(f=>f>0&&f>=lo&&f<=hi)).forEach(f=>{
   const y=yOf(f);octx.strokeStyle='rgba(80,220,255,.8)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
   octx.fillStyle='#7fe3ff';octx.fillText(f+' Hz',4,y-3);});
- if(LG()){
+ if((LG()||$('nlb').checked)&&!FF()){
   // 拡大度に応じて音名の密度を変える: 縮小=Cのみ(オクターブ) → C D# F# A(短3度) → C D E F# G# A#(全音) → 12音すべて
-  const a=Math.max(lo,10),pps=(H-1)/(12*Math.log2(hi/a)),st=pps>=12?1:pps>=6?2:pps>=4?3:12;
+  const a=Math.max(lo,10),pps=(H-1)/(12*Math.log2(hi/a)),st=!LG()?1:pps>=12?1:pps>=6?2:pps>=4?3:12;let ly=-99;
   const m0=Math.ceil(69+12*Math.log2(a/440)-1e-9),m1=Math.floor(69+12*Math.log2(hi/440)+1e-9);
-  for(let m=m0;m<=m1;m++){const pc=((m%12)+12)%12;if(pc%st)continue;
-   const f=440*Math.pow(2,(m-69)/12),y=yf(f,lo,hi);
+  for(let m=m1;m>=m0;m--){const pc=((m%12)+12)%12;if(pc%st)continue;
+   const f=440*Math.pow(2,(m-69)/12),y=yf(f,lo,hi);if(!LG()){if(y-ly<10)continue;ly=y;}
    octx.strokeStyle=pc===0?'rgba(255,255,255,.28)':'rgba(255,255,255,.14)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();
    octx.fillStyle=pc===0?'#ddd':'#999';octx.fillText(noteName(f),W-52,y-3);}
-  if(E72()&&pps>=60)for(let k=Math.ceil(m0*6-5);k<=m1*6+5;k++){if(k%6===0)continue;const f=440*Math.pow(2,(k/6-69)/12);if(f<a||f>hi)continue;const y=yf(f,lo,hi);
+  if(LG()&&E72()&&pps>=60)for(let k=Math.ceil(m0*6-5);k<=m1*6+5;k++){if(k%6===0)continue;const f=440*Math.pow(2,(k/6-69)/12);if(f<a||f>hi)continue;const y=yf(f,lo,hi);
    octx.strokeStyle='rgba(255,255,255,.07)';octx.beginPath();octx.moveTo(0,y);octx.lineTo(W,y);octx.stroke();octx.fillStyle='#777';octx.fillText(noteName(f),W-52,y-1);}
  }
  if(selSeg){octx.fillStyle=$('selc').value||YE;for(const q of selSeg.pts){const x=W-q.w-(scrollX-q.c);if(x>-q.w&&x<W)octx.fillRect(x,q.y,q.w,Math.max(3,q.h||3));}}
@@ -536,12 +567,19 @@ function drawOv(){
   const label=Math.round(f)+' Hz'+($('note').checked?'  '+noteLong(f):'');
   octx.fillStyle='#fff';const tw=octx.measureText(label).width;octx.fillText(label,Math.max(4,Math.min(mouse.x+8,W-tw-6)),y<16?y+16:y-5);
  }
+ octx.restore();if(FF())drawAxes(lo,hi);
 }
-ov.addEventListener('mousemove',e=>{const r=ov.getBoundingClientRect();mouse={x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};drawOv();});
+ov.addEventListener('mousemove',e=>{const r=ov.getBoundingClientRect();mouse=toPlot((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height);drawOv();});
 ov.addEventListener('mouseleave',()=>{mouse=null;drawOv();});
 ['marks','fmin','fmax','note','lg'].forEach(id=>$(id).addEventListener('input',()=>{drawOv();if(id!=='marks'&&id!=='note')clear();}));
 $('fft').addEventListener('change',applyFFT);
 $('selc').addEventListener('input',drawOv);
+// スタイル切替: 解析グラフ風は-120〜0dBFSにし、戻すと元の値に戻す
+let stdSet=null;
+$('vst').addEventListener('change',()=>{if(FF()){stdSet=[$('gain').value,$('range').value];$('gain').value=0;$('range').value=120;}
+ else{const [g,r]=stdSet||[20,90];$('gain').value=g;$('range').value=r;}
+ setPal($('vst').value);thist=[];clear();drawOv();});
+$('nlb').addEventListener('change',drawOv);
 // 再生ファイル
 let url;
 function load(f){
@@ -879,7 +917,7 @@ $('bake').addEventListener('click',async()=>{
  if(!v.src&&!micMode){$('msg').textContent='ファイルを読み込むか、マイクを開始してください';return;}
  try{
   setup();await ac.resume();
-  const bw=1280,hasV=!!v.videoWidth&&!micMode,vh=hasV?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:720,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?124+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;const kbc=document.createElement('canvas');kbc.width=bw;kbc.height=110;const kbx=kbc.getContext('2d');
+  const bw=1280,hasV=!!v.videoWidth&&!micMode,vh=hasV?Math.round(bw*v.videoHeight/v.videoWidth/2)*2:720,bh=280,cv=document.createElement('canvas');const M=merged(),ph=Math.round((M.length?136+M.length*22:116)/2)*2;cv.width=bw;cv.height=vh+bh+ph;const kbc=document.createElement('canvas');kbc.width=bw;kbc.height=110;const kbx=kbc.getContext('2d');
   const g=cv.getContext('2d'),dst=ac.createMediaStreamDestination();if(!micMode&&v.src&&$('src').value!=='mic')vOut.connect(dst);if(micNode&&$('src').value!=='video')mOut.connect(dst);
   const st=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dst.stream.getAudioTracks()]);
   const mt=['video/webm;codecs=vp9,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
@@ -900,7 +938,7 @@ $('bake').addEventListener('click',async()=>{
     ms.sort((a,b)=>a-b);const cm=ms[ms.length>>1],r=snapM(cm);
     if(r!==cd){cd=r;cdT=nw;}
     if(sn==null)sn=r;else if(r!==sn&&nw-cdT>=.25){const dj=Math.abs(r-sn);if(dj>=2&&dj<=capLim){trF=sn;trT=nw;}else if(dj>capLim)trF=null;sn=r;}
-    const tr=trF!=null&&nw-trT<1.8,t=hn(sn),f=mf(cm),t2=noteName(f)+'  '+f.toFixed(0)+' Hz';
+    const tr=trF!=null&&nw-trT<1.8,t=hn(sn),f=mf(cm),t2=noteName(mf(sn))+'  '+f.toFixed(0)+' Hz';
     g.font='700 64px sans-serif';g.lineWidth=8;g.strokeStyle='#000';g.fillStyle=CY;
     let y=76;if(tr){const a=hn(trF)+'→';g.strokeText(a,24,y);g.fillText(a,24,y);y+=68;}
     g.strokeText(t,24,y);g.fillText(t,24,y);
@@ -1097,13 +1135,14 @@ $('trvid').addEventListener('click',async()=>{
  }
 });
 // ===== 設定の保存 =====
-const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','pmd','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs','edo','spl72'],SK='spec_set',DEF={};
+const SID=['marks','fmin','fmax','fft','gain','range','speed','note','pitch','selc','pth','pmode','ncand','prf','pwid','palp','calp','htol','hgap','pmd','lg','recon','tgn','tgs','tgtol','vsx','rty','rcu','plo','rmax','clim','trmode','trfi','trfo','trdb','trspd','trnorm','trmono','trrev','trsil','trsth','nron','nrs','edo','spl72','vst','nlb'],SK='spec_set',DEF={};
 const gv=e=>e.type==='checkbox'?e.checked:e.value,sv=(e,x)=>{if(e.type==='checkbox')e.checked=x;else e.value=x;};
 SID.forEach(id=>{DEF[id]=gv($(id));});
 function ssave(){try{const o={};SID.forEach(id=>{o[id]=gv($(id));});localStorage.setItem(SK,JSON.stringify(o));}catch(e){}}
 try{const o=JSON.parse(localStorage.getItem(SK)||'{}');SID.forEach(id=>{if(id in o)sv($(id),o[id]);});tgFill(o.tgn);}catch(e){}
+setPal($('vst').value);
 SID.forEach(id=>['input','change'].forEach(t=>$(id).addEventListener(t,ssave)));
-$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));edoApply();$('rty').dispatchEvent(new Event('change'));if(an)applyFFT();nrApply();clear();drawOv();});
+$('sreset').addEventListener('click',()=>{try{localStorage.removeItem(SK);}catch(e){}SID.forEach(id=>sv($(id),DEF[id]));edoApply();$('rty').dispatchEvent(new Event('change'));if(an)applyFFT();nrApply();setPal($('vst').value);clear();drawOv();});
 v.addEventListener('error',()=>{$('msg').textContent='このファイルは再生できません（形式がブラウザ非対応の可能性があります）';});
 v.addEventListener('loadedmetadata',()=>{$('msg').textContent='';});
 $('rty').dispatchEvent(new Event('change'));
