@@ -594,7 +594,9 @@ const drop=$('drop');
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
 document.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
-v.addEventListener('play',()=>{if($('msg').textContent.startsWith('再生ボタン'))$('msg').textContent='';setup();if(ac.state==='suspended')ac.resume();});
+v.addEventListener('play',()=>{if($('msg').textContent.startsWith('再生ボタン'))$('msg').textContent='';setup();if(ac.state==='suspended')ac.resume();
+ // マイク停止中に「マイク」のままだと、音は鳴るのに解析へ届かないので「動画」に戻す
+ if(!micNode&&$('src').value==='mic'){$('src').value='video';}applySrc();});
 v.addEventListener('seeked',()=>{if(lj)lj=false;else clear();});
 $('src').addEventListener('change',applySrc);
 $('preset').addEventListener('click',()=>{pmin=1e9;pmax=0;lastF=0;$('prange').textContent='';});
@@ -926,7 +928,7 @@ $('bake').addEventListener('click',async()=>{
   const en=()=>{if(bk===r)r.stop();};
   r.ondataavailable=e=>{if(e.data.size)ch.push(e.data);};
   r.onstop=()=>{alive=false;bk=null;v.removeEventListener('ended',en);try{vOut.disconnect(dst);}catch(e){}try{mOut.disconnect(dst);}catch(e){}v.pause();$('bake').textContent='動画に焼き込み書き出し';showRv(new Blob(ch,{type:r.mimeType||'video/webm'}),'spectrogram-video.'+(/mp4/.test(r.mimeType)?'mp4':'webm'));};
-  const capLim=+$('clim').value||12;let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0;
+  const capLim=+$('clim').value||12;let sn=null,cd=null,cdT=0,trF=null,trT=0,lastSeen=0,hzN=0;
   const draw=()=>{if(!alive)return;requestAnimationFrame(draw);
    if(micMode&&!micNode&&bk===r){r.stop();return;}
    g.fillStyle='#000';g.fillRect(0,0,bw,vh+bh+ph);if(hasV)g.drawImage(v,0,0,bw,vh);else{g.fillStyle='#00b140';g.fillRect(0,0,bw,vh);}
@@ -936,10 +938,10 @@ $('bake').addEventListener('click',async()=>{
    const nw=tn(),l=plog[plog.length-1];
    if(l&&nw-l[0]<.4){
     lastSeen=nw;const ms=[];for(let i=plog.length-1;i>=0&&plog[i][0]>=nw-.3&&ms.length<40;i--)ms.push(plog[i][1]);
-    ms.sort((a,b)=>a-b);const cm=ms[ms.length>>1],r=snapM(cm);
+    ms.sort((a,b)=>a-b);const cm=ms.length?ms[ms.length>>1]:l[1],r=snapM(cm);
     if(r!==cd){cd=r;cdT=nw;}
     if(sn==null)sn=r;else if(r!==sn&&nw-cdT>=.25){const dj=Math.abs(r-sn);if(dj>=2&&dj<=capLim){trF=sn;trT=nw;}else if(dj>capLim)trF=null;sn=r;}
-    const tr=trF!=null&&nw-trT<1.8,t=hn(sn),f=mf(cm),t2=noteName(mf(sn))+'  '+f.toFixed(0)+' Hz';
+    const tr=trF!=null&&nw-trT<1.8,t=hn(sn),f=r===sn?(hzN=mf(cm)):hzN,t2=noteName(mf(sn))+'  '+f.toFixed(0)+' Hz';
     g.font='700 64px sans-serif';g.lineWidth=8;g.strokeStyle='#000';g.fillStyle=CY;
     let y=76;if(tr){const a=hn(trF)+'→';g.strokeText(a,24,y);g.fillText(a,24,y);y+=68;}
     g.strokeText(t,24,y);g.fillText(t,24,y);
