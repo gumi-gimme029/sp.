@@ -149,7 +149,7 @@ const a=st[k-1],b=st[k],f=(t-a[0])/(b[0]-a[0]);lut.push(a[1].map((c,j)=>Math.rou
 setPal('std');
 // 解析グラフ風: 余白に周波数・時間・dBFSの軸を描く
 const FF=()=>$('vst').value==='ff',PL=70,PT=18,PW=W-180,PH=H-48;
-let thist=[];
+let thist=[],pxr=0;
 const toPlot=(x,y)=>FF()?{x:Math.max(0,Math.min(W-1,(x-PL)*W/PW)),y:Math.max(0,Math.min(H-1,(y-PT)*H/PH))}:{x,y};
 function drawAxes(lo,hi){
  const c=octx;c.save();c.font='11px monospace';c.lineWidth=1;c.strokeStyle=c.fillStyle='#bbb';
@@ -159,8 +159,9 @@ function drawAxes(lo,hi){
  c.textAlign='left';c.fillText('Hz',4,8);
  c.textAlign='center';c.textBaseline='top';
  const n=thist.length;
- if(n>1){const px=(thist[n-1][1]-thist[0][1])/((thist[n-1][0]-thist[0][0])/1000);
-  if(px>0){const span=W/px,step=span>20?5:span>8?2:span>3?1:.5;
+ // 送り速度は毎フレーム揺れるので固定し、8%より大きく変わった時だけ更新する
+ if(n>=60){const m=(thist[n-1][1]-thist[0][1])/((thist[n-1][0]-thist[0][0])/1000);if(!pxr||Math.abs(m/pxr-1)>.08)pxr=m;}
+ {if(pxr>0){const span=W/pxr,step=span>20?5:span>8?2:span>3?1:.5;
    for(let t=0;t<=span;t+=step){const X=PL+PW*(1-t/span);c.fillRect(X,PT+PH,1,4);c.fillText(t?'-'+t+'s':'0s',X,PT+PH+7);}}}
  if(LG()||$('nlb').checked){let ly=-99;const a=Math.max(lo,10),pps=PH/(12*Math.log2(hi/a)),st=!LG()?1:pps>=11?1:pps>=5.5?2:pps>=4?3:12;
   c.textAlign='left';c.textBaseline='middle';
@@ -331,7 +332,7 @@ function frame(){
  }
  sctx.putImageData(img,W-sp_,0);
  scrollX+=sp_;
- if(FF()){const T=performance.now();if(thist.length&&T-thist[thist.length-1][0]>500)thist=[];thist.push([T,scrollX]);if(thist.length>60)thist.shift();}
+ if(FF()){const T=performance.now();if(thist.length&&T-thist[thist.length-1][0]>500)thist=[];thist.push([T,scrollX]);if(thist.length>180)thist.shift();}
  if(selSeg||FF())drawOv();
  if($('pitch').checked&&++fc%2===0)updatePitch(sp_,lo,hi);
  if(++fq%3===0)drawFm();lv();
